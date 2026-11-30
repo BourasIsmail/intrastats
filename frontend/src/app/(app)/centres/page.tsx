@@ -80,7 +80,7 @@ export default function CentresPage() {
           <table className="data">
             <thead>
               <tr>
-                <th>{t("centres.colCode")}</th><th>{t("centres.colNomFr")}</th><th>{t("centres.colNomAr")}</th>
+                <th>{t("centres.colCode")}</th><th>{t("centres.colNom")}</th>
                 <th>{t("centres.colProvince")}</th><th>{t("centres.colType")}</th><th>{t("centres.colActivites")}</th>
               </tr>
             </thead>
@@ -88,14 +88,13 @@ export default function CentresPage() {
               {data?.content.map((c) => (
                 <tr key={c.id}>
                   <td className="muted num" style={{ textAlign: "start" }} dir="ltr">{c.code}</td>
-                  <td><Link href={`/centres/${c.id}`} style={{ fontWeight: 700, textDecoration: "none" }}>{c.nomFr}</Link></td>
-                  <td lang="ar" dir="rtl" style={{ fontSize: 16 }}>{c.nomAr}</td>
+                  <td><Link href={`/centres/${c.id}`} style={{ fontWeight: 700, textDecoration: "none" }}>{nom(c.nomFr, c.nomAr)}</Link></td>
                   <td>{c.provinceNom}</td>
                   <td className="muted">{c.type}</td>
                   <td className="num" style={{ textAlign: "start" }}>{fmt(c.nbActivites)}</td>
                 </tr>
               ))}
-              {data && data.content.length === 0 && <tr><td colSpan={6} className="muted">{t("centres.aucun")}</td></tr>}
+              {data && data.content.length === 0 && <tr><td colSpan={5} className="muted">{t("centres.aucun")}</td></tr>}
             </tbody>
           </table>
         </div>

@@ -76,8 +76,6 @@ export const ar: Record<CleTraduction, string> = {
   "centres.province": "الإقليم",
   "centres.toutes": "الكل",
   "centres.colCode": "الرمز",
-  "centres.colNomFr": "الاسم (بالفرنسية)",
-  "centres.colNomAr": "الاسم (بالعربية)",
   "centres.colProvince": "الإقليم",
   "centres.colType": "النوع",
   "centres.colActivites": "الأنشطة",
@@ -321,6 +319,7 @@ export const ar: Record<CleTraduction, string> = {
   "profil.msgEnregistre": "تم حفظ الملف الشخصي.",
   "profil.msgMdp": "تم تغيير كلمة المرور.",
   "profil.mdpTemporaire": "كلمة المرور الخاصة بك مؤقتة : اختر كلمة مرور جديدة للمتابعة.",
+  "centres.colNom": "الاسم",
   // --- activités de centre, personnel, catalogue
   "nav.personnel": "الموظفون",
   "nav.catalogue": "لائحة الأنشطة",

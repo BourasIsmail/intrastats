@@ -74,8 +74,6 @@ export const fr = {
   "centres.province": "Province",
   "centres.toutes": "Toutes",
   "centres.colCode": "Code",
-  "centres.colNomFr": "Nom (français)",
-  "centres.colNomAr": "Nom (arabe)",
   "centres.colProvince": "Province",
   "centres.colType": "Type",
   "centres.colActivites": "Activités",
@@ -319,6 +317,7 @@ export const fr = {
   "profil.msgEnregistre": "Profil enregistré.",
   "profil.msgMdp": "Mot de passe modifié.",
   "profil.mdpTemporaire": "Votre mot de passe est temporaire : choisissez-en un nouveau pour continuer.",
+  "centres.colNom": "Nom",
   // --- activités de centre, personnel, catalogue
   "nav.personnel": "Personnel",
   "nav.catalogue": "Catalogue des activités",
