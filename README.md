@@ -68,6 +68,8 @@ Les fichiers se génèrent avec `migration/importer.sh` puis `migration/exporter
 | **PROVINCIAL** | Gérer les centres, leurs activités et le personnel de **sa province** ; saisir et soumettre ses statistiques sur la période ouverte ; consulter ses périodes passées |
 | **REGIONAL** | Consulter et exporter les statistiques et les centres des provinces de **sa région** (lecture seule ; pas d'accès au personnel : CIN, adresse, situation familiale) |
 
+**Mon profil** (tous les rôles) : chacun modifie son propre nom et son adresse e-mail, et change son mot de passe (ancien mot de passe exigé, 10 caractères minimum, différent de l'ancien). L'identifiant, le matricule, le rôle et le périmètre restent réservés à l'administrateur. Tant qu'un mot de passe est temporaire (compte créé ou réinitialisé par l'admin, ou mot de passe partagé à la migration), l'utilisateur est renvoyé vers cette page et doit le changer avant d'utiliser l'application.
+
 Les droits fins sont dans les tables `droit` et `role_droit` : on peut en ajouter sans toucher aux trois rôles.
 
 ## Cycle d'une saisie
@@ -92,6 +94,7 @@ Le navigateur applique les mêmes règles pour un retour immédiat (`frontend/sr
 | Méthode | Chemin | Rôle |
 |---|---|---|
 | POST | `/api/auth/login`, `/logout` · GET `/api/auth/me` | tous |
+| GET/PUT | `/api/auth/profil` (nom, e-mail) · POST `/api/auth/mot-de-passe` | l'utilisateur connecté, sur son propre compte uniquement |
 | GET/POST | `/api/periodes` · POST `/{id}/cloturer`, `/{id}/rouvrir` | lecture : tous ; écriture : ADMIN |
 | GET | `/api/regions`, `/api/provinces`, `/api/communes` | selon le périmètre |
 | GET/POST/PUT | `/api/centres`, `/api/centres/{id}` (identité, localisation, foncier, équipements) · POST `/{id}/activites` · PUT `/{id}/activites/{n}` (responsable, capacité, superficie, gestion, partenaire, convention) · POST `/{id}/activites/{n}/cesser` | lecture : tous ; écriture : ADMIN, PROVINCIAL (sa province) |

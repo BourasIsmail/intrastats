@@ -10,6 +10,8 @@ interface AuthState {
   loading: boolean;
   login: (login: string, motDePasse: string) => Promise<User>;
   logout: () => Promise<void>;
+  /** Recharge l'utilisateur connecté (après une modification de son profil ou de son mot de passe). */
+  refresh: () => Promise<void>;
   can: (droit: string) => boolean;
 }
 
@@ -40,9 +42,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }, []);
 
+  const refresh = useCallback(async () => {
+    setUser(await api<User>("/api/auth/me"));
+  }, []);
+
   const can = useCallback((droit: string) => !!user?.droits.includes(droit), [user]);
 
-  return <AuthContext.Provider value={{ user, loading, login, logout, can }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, loading, login, logout, refresh, can }}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthState {

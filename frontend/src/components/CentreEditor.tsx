@@ -1,22 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { api, post } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useTerritoire } from "@/lib/hooks";
+import { Info } from "@/components/Info";
 import { ActiviteCentreForm } from "@/components/ActiviteCentreForm";
 import { CentreForm } from "@/components/CentreForm";
 import { Modal } from "@/components/Modal";
 import { useI18n } from "@/lib/i18n";
 import type { CatalogueItem, CentreDetail, Commune } from "@/lib/types";
-
-const Info = ({ label, children }: { label: string; children: ReactNode }) => (
-  <div className="info">
-    <dt>{label}</dt>
-    <dd>{children === null || children === undefined || children === "" || children === false ? "—" : children}</dd>
-  </div>
-);
 
 /** Fiche d'un centre : informations en lecture, modification dans une fenêtre modale, activités du centre. */
 export function CentreEditor({ id }: { id: number }) {

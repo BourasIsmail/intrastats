@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { LangSwitch } from "@/components/LangSwitch";
 import { useAuth, useRequireUser } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
@@ -14,7 +14,14 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
 
+  // Mot de passe temporaire : seule la page « Mon profil » est accessible tant qu'il n'est pas changé.
+  const doitChangerMdp = !!user?.motDePasseTemporaire;
+  useEffect(() => {
+    if (doitChangerMdp && pathname !== "/profil") router.replace("/profil");
+  }, [doitChangerMdp, pathname, router]);
+
   if (loading || !user) return null;
+  if (doitChangerMdp && pathname !== "/profil") return null;
 
   const liens = [
     { href: "/", label: t("nav.tableauDeBord"), visible: true },
@@ -24,7 +31,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     { href: "/statistiques", label: t("nav.statistiques"), visible: can("STATISTIQUE_LIRE") },
     { href: "/periodes", label: t("nav.periodes"), visible: can("PERIODE_GERER") },
     { href: "/utilisateurs", label: t("nav.utilisateurs"), visible: can("UTILISATEUR_GERER") },
-  ].filter((l) => l.visible);
+  ].filter((l) => l.visible && !doitChangerMdp);
 
   const actif = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
 
@@ -45,6 +52,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         <div className="me">
           <strong>{user.nom}</strong>
           <small>{t(`role.${user.role}`)}</small>
+          <Link href="/profil" aria-current={pathname === "/profil" ? "page" : undefined}>{t("profil.lien")}</Link>
           <LangSwitch />
           <button
             type="button"

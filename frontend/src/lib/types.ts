@@ -11,6 +11,19 @@ export interface User {
   droits: string[];
 }
 
+export interface Profil {
+  id: number;
+  matricule: string | null;
+  nom: string;
+  login: string;
+  email: string | null;
+  role: Role;
+  regionId: number | null;
+  provinceId: number | null;
+  derniereConnexion: string | null;
+  motDePasseTemporaire: boolean;
+}
+
 export interface Periode {
   id: number;
   mois: number;

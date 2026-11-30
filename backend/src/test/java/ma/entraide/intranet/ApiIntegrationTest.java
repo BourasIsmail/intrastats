@@ -621,4 +621,79 @@ class ApiIntegrationTest {
         mvc.perform(with(post("/api/centres/4/activites"), prov).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"activiteId\":" + id + "}")).andExpect(status().isUnprocessableEntity());
     }
+
+    // ------------------------------------------------------------ profil de l'utilisateur connecté
+
+    @Test
+    void userEditsOnlyOwnNameAndEmail() throws Exception {
+        Cookie kenitra = login("prov.kenitra", "prov2026");
+        JsonNode avant = body(mvc.perform(with(get("/api/auth/profil"), kenitra)).andExpect(status().isOk()).andReturn());
+        assertThat(avant.get("login").asText()).isEqualTo("prov.kenitra");
+        assertThat(avant.get("role").asText()).isEqualTo("PROVINCIAL");
+        assertThat(avant.has("motDePasse")).isFalse();
+        Long idKenitra = avant.get("id").asLong();
+
+        // seuls nom et e-mail changent ; rôle, identifiant et province envoyés dans la requête sont ignorés
+        JsonNode apres = body(mvc.perform(with(put("/api/auth/profil"), kenitra).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nom\":\"  Nouveau Nom \",\"email\":\"agent@exemple.ma\",\"role\":\"ADMIN\",\"login\":\"pirate\",\"provinceId\":2}"))
+                .andExpect(status().isOk()).andReturn());
+        assertThat(apres.get("nom").asText()).isEqualTo("Nouveau Nom");
+        assertThat(apres.get("email").asText()).isEqualTo("agent@exemple.ma");
+        assertThat(apres.get("role").asText()).isEqualTo("PROVINCIAL");
+        assertThat(apres.get("login").asText()).isEqualTo("prov.kenitra");
+        assertThat(apres.get("provinceId").asLong()).isEqualTo(KENITRA);
+        em.flush();   // la lecture JDBC ci-dessous doit voir la modification faite via JPA
+        assertThat(jdbc.queryForObject("SELECT nom FROM utilisateur WHERE id = ?", String.class, idKenitra)).isEqualTo("Nouveau Nom");
+
+        // e-mail vidé -> NULL ; e-mail invalide, nom vide ou trop long -> refusés
+        JsonNode sansEmail = body(mvc.perform(with(put("/api/auth/profil"), kenitra).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nom\":\"Nouveau Nom\",\"email\":\"\"}")).andExpect(status().isOk()).andReturn());
+        assertThat(sansEmail.get("email").isNull()).isTrue();
+        mvc.perform(with(put("/api/auth/profil"), kenitra).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nom\":\"X\",\"email\":\"pas-un-email\"}")).andExpect(status().isUnprocessableEntity());
+        mvc.perform(with(put("/api/auth/profil"), kenitra).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nom\":\"  \"}")).andExpect(status().isUnprocessableEntity());
+        mvc.perform(with(put("/api/auth/profil"), kenitra).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nom\":\"" + "x".repeat(121) + "\"}")).andExpect(status().isUnprocessableEntity());
+
+        // les autres comptes ne sont pas touchés, et la modification est tracée
+        assertThat(jdbc.queryForObject("SELECT nom FROM utilisateur WHERE login = 'admin'", String.class)).isNotEqualTo("Nouveau Nom");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM journal_audit WHERE action = 'PROFIL_MODIFIE' AND utilisateur_id = ?",
+                Integer.class, idKenitra)).isGreaterThanOrEqualTo(2);
+
+        // sans session : refus
+        mvc.perform(get("/api/auth/profil")).andExpect(status().isUnauthorized());
+        mvc.perform(put("/api/auth/profil").header("X-Requested-With", "test").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nom\":\"X\"}")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void userChangesOwnPassword() throws Exception {
+        Cookie kenitra = login("prov.kenitra", "prov2026");
+        jdbc.update("UPDATE utilisateur SET mot_de_passe_temporaire = TRUE WHERE login = 'prov.kenitra'");
+        String json = "{\"ancien\":\"%s\",\"nouveau\":\"%s\"}";
+
+        // ancien mot de passe faux, nouveau trop court, identique à l'ancien ou à l'identifiant : refusés
+        mvc.perform(with(post("/api/auth/mot-de-passe"), kenitra).contentType(MediaType.APPLICATION_JSON)
+                .content(json.formatted("mauvais", "Nouveau-mdp-2026"))).andExpect(status().isUnprocessableEntity());
+        mvc.perform(with(post("/api/auth/mot-de-passe"), kenitra).contentType(MediaType.APPLICATION_JSON)
+                .content(json.formatted("prov2026", "court"))).andExpect(status().isUnprocessableEntity());
+        mvc.perform(with(post("/api/auth/mot-de-passe"), kenitra).contentType(MediaType.APPLICATION_JSON)
+                .content(json.formatted("prov2026", "prov.kenitra"))).andExpect(status().isUnprocessableEntity());
+
+        mvc.perform(with(post("/api/auth/mot-de-passe"), kenitra).contentType(MediaType.APPLICATION_JSON)
+                .content(json.formatted("prov2026", "Nouveau-mdp-2026"))).andExpect(status().isOk());
+        // le même mot de passe ne peut pas être « changé » vers lui-même
+        mvc.perform(with(post("/api/auth/mot-de-passe"), kenitra).contentType(MediaType.APPLICATION_JSON)
+                .content(json.formatted("Nouveau-mdp-2026", "Nouveau-mdp-2026"))).andExpect(status().isUnprocessableEntity());
+
+        // l'indicateur « mot de passe temporaire » est levé, l'ancien mot de passe ne marche plus, le nouveau oui
+        JsonNode moi = body(mvc.perform(with(get("/api/auth/me"), kenitra)).andExpect(status().isOk()).andReturn());
+        assertThat(moi.get("motDePasseTemporaire").asBoolean()).isFalse();
+        mvc.perform(post("/api/auth/login").header("X-Requested-With", "test").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"login\":\"prov.kenitra\",\"motDePasse\":\"prov2026\"}")).andExpect(status().isUnauthorized());
+        login("prov.kenitra", "Nouveau-mdp-2026");
+        assertThat(jdbc.queryForObject("SELECT mot_de_passe FROM utilisateur WHERE login = 'prov.kenitra'", String.class))
+                .startsWith("{bcrypt}");
+    }
 }

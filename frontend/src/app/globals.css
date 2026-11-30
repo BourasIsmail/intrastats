@@ -69,6 +69,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .me { margin-top: auto; background: var(--navy-2); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .me strong { color: #fff; font-size: 13px; }
 .me small { color: #9fb3c8; font-size: 11px; letter-spacing: 0.04em; }
+.me a { color: #cfe0f0; font-size: 13px; text-decoration: none; }
+.me a:hover, .me a[aria-current="page"] { color: #fff; text-decoration: underline; }
 .me button { align-self: flex-start; background: transparent; border: 1px solid #5b86ad; color: #fff; border-radius: 8px; min-height: 36px; padding: 0 12px; cursor: pointer; }
 .main { flex: 999 1 560px; min-width: 0; padding: 32px 16px; display: flex; flex-direction: column; gap: 20px; }
 
