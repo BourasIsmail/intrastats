@@ -53,6 +53,12 @@ Pour un simple essai : `bash deploy/certificat-autosigne.sh` (avertissement navi
 `HTTPS_PORT` est alors inutilisé ; l'équipement doit transmettre `X-Forwarded-For` et `X-Forwarded-Proto: https`
 (sinon le cookie de session sécurisé ne sera pas accepté).
 
+**Si l'équipement amont envoie `/` vers le port 80 et `/api/` vers le port 8080** (cas de statistiques.entraide.ma) :
+le mode `NGINX_MODE=http` écoute aussi sur le port 8080 (`API_PORT`) et applique les mêmes règles qu'au port 80.
+L'équipement doit conserver le préfixe `/api/` dans le chemin transmis (ne pas le retirer). Le pare-feu de la machine doit
+laisser passer le port 8080 depuis l'équipement : `sudo ufw allow from <IP-équipement> to any port 8080 proto tcp`.
+Une seule cible `:80` pour tous les chemins reste plus simple si l'équipement le permet.
+
 ## 5. Données initiales
 
 Copier les deux fichiers SQL dans `/opt/entraide/backend/src/main/resources/db/donnees/` **avant** la construction des images
