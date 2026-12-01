@@ -91,7 +91,7 @@ Les droits fins sont dans les tables `droit` et `role_droit` : on peut en ajoute
 
 `BROUILLON` → `SOUMIS` → `VALIDE`, ou `SOUMIS` → `A_CORRIGER` (renvoi par l'admin, motif obligatoire) → `SOUMIS`.
 La saisie n'est possible que sur une période **ouverte** ; plusieurs périodes peuvent être ouvertes en même temps. Une période clôturée verrouille tout ; seul l'admin
-peut la rouvrir. L'admin peut renvoyer pour correction une saisie soumise **ou validée** (la période doit être ouverte). Chaque décision est tracée dans `journal_audit`.
+peut la rouvrir. Devant une saisie soumise, l'admin choisit : **Valider** ou **Rejeter** (renvoi pour correction, motif obligatoire saisi dans une fenêtre). Il peut aussi rejeter une saisie déjà validée (la période doit être ouverte). Chaque décision est tracée dans `journal_audit`.
 
 ## Règles de validation (client et serveur)
 

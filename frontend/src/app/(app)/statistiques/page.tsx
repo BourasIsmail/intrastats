@@ -9,6 +9,7 @@ import type { CleTraduction } from "@/lib/i18n/fr";
 import { verifier, versSaisi, versValeurs, type Verdict } from "@/lib/rules";
 import type { CleValeur, EtatCentre, Resume, Saisie, SaisieStatut } from "@/lib/types";
 import { ExtractionModal } from "@/components/ExtractionModal";
+import { Modal } from "@/components/Modal";
 import { SaisieTable, type RowState } from "@/components/SaisieTable";
 import { PeriodeChip, Select, StatutChip } from "@/components/ui";
 
@@ -24,7 +25,7 @@ function lignesVersEtats(s: Saisie): Record<number, RowState> {
 
 /**
  * Page « Statistiques » : trois usages du même tableau selon le rôle.
- * PROVINCIAL : saisie ; ADMIN : vérification (valider / renvoyer) ; REGIONAL : consultation en lecture seule.
+ * PROVINCIAL : saisie ; ADMIN : vérification (valider ou rejeter) ; REGIONAL : consultation en lecture seule.
  */
 export default function StatistiquesPage() {
   const { user } = useAuth();
@@ -45,6 +46,7 @@ export default function StatistiquesPage() {
   const [message, setMessage] = useState<{ ton: "ok" | "bad"; texte: string } | null>(null);
   const [occupe, setOccupe] = useState(false);
   const [extraction, setExtraction] = useState(false);
+  const [rejet, setRejet] = useState(false);
 
   const estAdmin = user?.role === "ADMIN";
   const estProvincial = user?.role === "PROVINCIAL";
@@ -181,7 +183,11 @@ export default function StatistiquesPage() {
   const cible = () => `periodeId=${saisie!.periodeId}&provinceId=${saisie!.provinceId}`;
   const reprendre = () => action(() => post(`/api/statistiques/brouillon?${cible()}`), "stats.msgReprise");
   const valider = () => action(() => post(`/api/statistiques/valider?${cible()}`), "stats.msgValidee");
-  const renvoyer = () => action(() => post(`/api/statistiques/renvoyer?${cible()}`, { motif: motifDecision }), "stats.msgRenvoyee");
+  const rejeter = async () => {
+    await action(() => post(`/api/statistiques/renvoyer?${cible()}`, { motif: motifDecision.trim() }), "stats.msgRenvoyee");
+    setRejet(false);
+    setMotifDecision("");
+  };
 
   const indexProvince = optionsProvinces.findIndex((o) => o.value === provinceId);
   const aller = (delta: number) => {
@@ -229,6 +235,14 @@ export default function StatistiquesPage() {
       </div>
 
       {message && <div className={`banner ${message.ton === "ok" ? "ok" : "bad"}`} role="status" aria-live="polite">{message.texte}</div>}
+
+      {estAdmin && saisie?.statut === "SOUMIS" && (
+        <div className="banner warn" role="status">
+          <strong>{t("stats.attendDecision")}</strong>
+          <button className="btn" type="button"
+                  onClick={() => document.getElementById("decision")?.scrollIntoView({ behavior: "smooth", block: "center" })}>{t("stats.decider")}</button>
+        </div>
+      )}
 
       {saisie?.statut === "A_CORRIGER" && saisie.motifRenvoi && (
         <div className="banner warn"><strong>{t("stats.renvoyeeMotif")}</strong> {saisie.motifRenvoi}</div>
@@ -285,19 +299,28 @@ export default function StatistiquesPage() {
       </section>
 
       {estAdmin && (saisie?.statut === "SOUMIS" || saisie?.statut === "VALIDE") && (
-        <section className="card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <section id="decision" className="card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <h2>{t("stats.decision")}</h2>
-          <div className="field">
-            <label htmlFor="motif">{t("stats.motifRenvoi")}</label>
-            <textarea id="motif" className="textarea" rows={3} value={motifDecision} onChange={(e) => setMotifDecision(e.target.value)} />
-          </div>
           <div className="actions" style={{ justifyContent: "flex-end" }}>
-            <button className="btn danger" type="button" onClick={renvoyer} disabled={occupe || motifDecision.trim().length < 5}>{t(saisie?.statut === "VALIDE" ? "stats.renvoyerValidee" : "stats.renvoyer")}</button>
+            <button className="btn danger" type="button" onClick={() => { setMotifDecision(""); setRejet(true); }} disabled={occupe}>{t("stats.rejeter")}</button>
             {saisie?.statut === "SOUMIS" && (
               <button className="btn primary" type="button" onClick={valider} disabled={occupe}>{t("stats.valider")}</button>
             )}
           </div>
         </section>
+      )}
+
+      {rejet && (
+        <Modal titre={t("stats.rejeterTitre")} onClose={() => setRejet(false)}>
+          <div className="field">
+            <label htmlFor="motif">{t("stats.motifRejet")}</label>
+            <textarea id="motif" className="textarea" rows={4} value={motifDecision} onChange={(e) => setMotifDecision(e.target.value)} autoFocus />
+          </div>
+          <div className="actions">
+            <button className="btn danger" type="button" onClick={rejeter} disabled={occupe || motifDecision.trim().length < 5}>{t("stats.confirmerRejet")}</button>
+            <button className="btn" type="button" onClick={() => setRejet(false)}>{t("action.annuler")}</button>
+          </div>
+        </Modal>
       )}
 
       {extraction && saisie && (

@@ -370,6 +370,7 @@ class ApiIntegrationTest {
         String texte = new com.lowagie.text.pdf.parser.PdfTextExtractor(reader).getTextFromPage(1);
         assertThat(texte).contains("Salé").contains("Centre Bouknadel").contains("Total province");
         assertThat(texte).doesNotContain("Kénitra");
+        assertThat(texte).doesNotContainPattern("[\\u0600-\\u06FF]");   // plus de nom arabe de centre
 
         mvc.perform(with(get("/api/statistiques/export.pdf?periodeId=" + OCTOBRE + "&provinceId=" + KENITRA), prov))
                 .andExpect(status().isForbidden());
@@ -923,6 +924,7 @@ class ApiIntegrationTest {
         String texte = new com.lowagie.text.pdf.parser.PdfTextExtractor(reader).getTextFromPage(1);
         assertThat(texte).contains("Extraction").contains("Salé").contains("Septembre 2026 – Octobre 2026")
                 .contains("Détail par mois").contains("09/2026").contains("Total province");
+        assertThat(texte).contains("Centre Tabriquet").doesNotContainPattern("[\\u0600-\\u06FF]");   // pas de nom arabe
         byte[] cumul = mvc.perform(with(get("/api/statistiques/extraction.pdf?du=1&au=" + OCTOBRE + "&mode=CUMUL"), prov))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
         String t2 = new com.lowagie.text.pdf.parser.PdfTextExtractor(new com.lowagie.text.pdf.PdfReader(cumul)).getTextFromPage(1);

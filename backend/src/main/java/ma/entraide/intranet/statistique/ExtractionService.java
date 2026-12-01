@@ -48,7 +48,7 @@ public class ExtractionService {
     }
 
     /** Une ligne extraite. En CUMUL, annee / mois sont null et nbMois vaut le nombre de mois saisis. */
-    public record Ligne(long provinceId, String province, long centreId, String centre, String centreAr, String activite,
+    public record Ligne(long provinceId, String province, long centreId, String centre, String activite,
                         Integer annee, Integer mois, long nbMois, Long masculins, Long feminins, Long titulaires,
                         Long vacataires, Long volontaires, Long associations, Long autreDep, String etat, String motif,
                         String statut) {
@@ -144,22 +144,22 @@ public class ExtractionService {
     public void lire(Critere c, Consumer<Ligne> sortie) {
         String sql;
         if (c.mode() == Mode.DETAIL) {
-            sql = "SELECT pr.id AS pid, pr.nom_fr AS province, c.id AS cid, c.nom_fr AS centre, c.nom_ar AS centre_ar, a.nom AS activite,"
+            sql = "SELECT pr.id AS pid, pr.nom_fr AS province, c.id AS cid, c.nom_fr AS centre, a.nom AS activite,"
                     + " per.annee, per.mois, 1 AS nb, s.masculins, s.feminins, s.agents_titulaires, s.agents_vacataires,"
                     + " s.agents_volontaires, s.agents_associations, s.agents_autre_dep, s.etat_centre, s.motif,"
                     + " COALESCE(sp.statut, 'NON_COMMENCEE') AS statut " + DE + where(c)
                     + " ORDER BY pr.nom_fr, c.nom_fr, a.nom, per.annee, per.mois";
         } else {
-            sql = "SELECT pr.id AS pid, pr.nom_fr AS province, c.id AS cid, c.nom_fr AS centre, c.nom_ar AS centre_ar, a.nom AS activite,"
+            sql = "SELECT pr.id AS pid, pr.nom_fr AS province, c.id AS cid, c.nom_fr AS centre, a.nom AS activite,"
                     + " NULL AS annee, NULL AS mois, COUNT(*) AS nb, SUM(s.masculins) AS masculins, SUM(s.feminins) AS feminins,"
                     + " SUM(s.agents_titulaires) AS agents_titulaires, SUM(s.agents_vacataires) AS agents_vacataires,"
                     + " SUM(s.agents_volontaires) AS agents_volontaires, SUM(s.agents_associations) AS agents_associations,"
                     + " SUM(s.agents_autre_dep) AS agents_autre_dep, NULL AS etat_centre, NULL AS motif, NULL AS statut " + DE + where(c)
-                    + " GROUP BY ca.id, pr.id, pr.nom_fr, c.id, c.nom_fr, c.nom_ar, a.nom ORDER BY pr.nom_fr, c.nom_fr, a.nom";
+                    + " GROUP BY ca.id, pr.id, pr.nom_fr, c.id, c.nom_fr, a.nom ORDER BY pr.nom_fr, c.nom_fr, a.nom";
         }
         jdbc.query(sql, rs -> {
             sortie.accept(new Ligne(rs.getLong("pid"), rs.getString("province"), rs.getLong("cid"), rs.getString("centre"),
-                    rs.getString("centre_ar"), rs.getString("activite"),
+                    rs.getString("activite"),
                     (Integer) rs.getObject("annee"), (Integer) rs.getObject("mois"), rs.getLong("nb"),
                     nb(rs, "masculins"), nb(rs, "feminins"), nb(rs, "agents_titulaires"), nb(rs, "agents_vacataires"),
                     nb(rs, "agents_volontaires"), nb(rs, "agents_associations"), nb(rs, "agents_autre_dep"),

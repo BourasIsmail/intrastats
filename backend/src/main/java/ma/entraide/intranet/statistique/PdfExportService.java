@@ -6,10 +6,9 @@ import com.lowagie.text.Element;
 import com.lowagie.text.Font;
 import com.lowagie.text.FontFactory;
 import com.lowagie.text.PageSize;
+import com.lowagie.text.Rectangle;
 import com.lowagie.text.Paragraph;
 import com.lowagie.text.Phrase;
-import com.lowagie.text.Rectangle;
-import com.lowagie.text.pdf.BaseFont;
 import com.lowagie.text.pdf.PdfContentByte;
 import com.lowagie.text.pdf.PdfPCell;
 import com.lowagie.text.pdf.PdfPTable;
@@ -21,13 +20,11 @@ import ma.entraide.intranet.statistique.SaisieDtos.Ligne;
 import ma.entraide.intranet.statistique.SaisieDtos.Saisie;
 import ma.entraide.intranet.territoire.Province;
 import ma.entraide.intranet.territoire.ScopeService;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.awt.Color;
-import java.io.IOException;
 import java.io.ByteArrayOutputStream;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -37,7 +34,7 @@ import java.util.Map;
 
 /**
  * Rapport PDF des statistiques d'une période : une page (ou plus) par province du périmètre de l'utilisateur,
- * avec le même tableau que la saisie, les totaux et le statut de la saisie.
+ * avec le même tableau que la saisie, les totaux et le statut de la saisie. Les noms de centres sont en français uniquement.
  */
 @Service
 public class PdfExportService {
@@ -134,7 +131,7 @@ public class PdfExportService {
         long dernierCentre = -1;
         for (Ligne l : s.lignes()) {
             if (l.centreId() != dernierCentre) {
-                t.addCell(celluleCentre(l, parCentre.get(l.centreId())));
+                t.addCell(celluleCentre(l.centreNom(), parCentre.get(l.centreId())));
                 dernierCentre = l.centreId();
             }
             t.addCell(cellule(l.activiteNom(), Element.ALIGN_LEFT, false));
@@ -254,7 +251,7 @@ public class PdfExportService {
             for (int k = i; k < j; k++) {
                 ExtractionService.Ligne l = lignes.get(k);
                 if (k == i) {
-                    t.addCell(celluleCentre(l.centre(), l.centreAr(), j - i));
+                    t.addCell(celluleCentre(l.centre(), j - i));
                 }
                 t.addCell(cellule(l.activite(), Element.ALIGN_LEFT, false));
                 t.addCell(cellule(detail ? String.format("%02d/%d", l.mois(), l.annee()) : String.valueOf(l.nbMois()),
@@ -299,12 +296,8 @@ public class PdfExportService {
         return t;
     }
 
-    /** Cellule du centre : nom français, puis nom arabe (police embarquée, écriture de droite à gauche). */
-    private PdfPCell celluleCentre(Ligne l, int lignes) throws DocumentException {
-        return celluleCentre(l.centreNom(), l.centreNomAr(), lignes);
-    }
-
-    private PdfPCell celluleCentre(String nom, String nomAr, int lignes) throws DocumentException {
+    /** Cellule du centre (nom français), répartie sur les lignes de ses activités. */
+    private PdfPCell celluleCentre(String nom, int lignes) {
         PdfPCell centre = new PdfPCell();
         centre.setRowspan(lignes);
         centre.setBackgroundColor(GRIS_CLAIR);
@@ -312,34 +305,7 @@ public class PdfExportService {
         centre.setBorderColor(BORDURE);
         centre.setBorderWidth(0.5f);
         centre.addElement(new Paragraph(nom, FontFactory.getFont(FontFactory.HELVETICA_BOLD, 7.5f)));
-        if (nomAr != null && !nomAr.isBlank()) {
-            PdfPCell ar = new PdfPCell(new Phrase(nomAr, new Font(policeArabe(), 8)));
-            ar.setBorder(Rectangle.NO_BORDER);
-            ar.setPaddingLeft(0);
-            ar.setPaddingRight(0);
-            ar.setPaddingBottom(0);
-            ar.setHorizontalAlignment(Element.ALIGN_RIGHT);
-            ar.setRunDirection(PdfWriter.RUN_DIRECTION_RTL);
-            PdfPTable inner = new PdfPTable(1);
-            inner.setWidthPercentage(100);
-            inner.addCell(ar);
-            centre.addElement(inner);
-        }
         return centre;
-    }
-
-    private static BaseFont arabe;
-
-    private static synchronized BaseFont policeArabe() throws DocumentException {
-        if (arabe == null) {
-            try (var in = new ClassPathResource("fonts/DejaVuSans.ttf").getInputStream()) {
-                byte[] ttf = in.readAllBytes();
-                arabe = BaseFont.createFont("DejaVuSans.ttf", BaseFont.IDENTITY_H, BaseFont.EMBEDDED, true, ttf, null);
-            } catch (IOException e) {
-                throw new DocumentException("Police arabe introuvable : " + e.getMessage());
-            }
-        }
-        return arabe;
     }
 
     private static void en(PdfPTable t, String texte, int rowspan, int colspan) {

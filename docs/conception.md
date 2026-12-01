@@ -86,7 +86,7 @@ fonctionner dans les deux sens. Les noms arabes viennent des colonnes `nom_ar` (
 
 ## Exports
 
-PDF (OpenPDF, A4 paysage, noms arabes avec la police DejaVu Sans embarquée) et Excel (Apache POI) : une section par province du
+PDF (OpenPDF, A4 paysage, noms de centres en français) et Excel (Apache POI) : une section par province du
 périmètre de l'utilisateur, filtre par province ou par région.
 
 ## Tests
