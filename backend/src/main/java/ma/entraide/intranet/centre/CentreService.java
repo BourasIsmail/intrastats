@@ -210,6 +210,9 @@ public class CentreService {
     public CentreActivite openActivity(CurrentUser user, Long centreId, ActiviteForm f) {
         Centre c = centres.findById(centreId).orElseThrow(() -> BusinessException.notFound("Centre introuvable"));
         scope.assertCanWrite(user, c.getProvinceId());
+        if (c.isFerme()) {
+            throw BusinessException.conflict("Ce centre est fermé : seul l'administrateur peut le rouvrir");
+        }
         if (f.activiteId() == null || !activites.existsById(f.activiteId())) {
             throw BusinessException.invalid("Activité inconnue", List.of("activiteId : inconnue"));
         }
@@ -293,6 +296,101 @@ public class CentreService {
         List<Long> ids = list.stream().map(CentreActivite::getResponsableId).filter(Objects::nonNull).distinct().toList();
         return personnel.findByIdIn(ids).stream()
                 .collect(Collectors.toMap(Personnel::getId, p -> p.getNom() + " " + p.getPrenom()));
+    }
+
+    /**
+     * Fermeture d'un centre (admin, ou provincial dans sa province) : le centre reçoit une date et un motif de
+     * fermeture, et toutes ses activités encore ouvertes sont cessées à cette date. Seul l'admin peut rouvrir.
+     */
+    @Transactional
+    public Centre close(CurrentUser user, Long id, LocalDate date, String motif) {
+        Centre c = centres.findById(id).orElseThrow(() -> BusinessException.notFound("Centre introuvable"));
+        scope.assertCanWrite(user, c.getProvinceId());
+        if (c.isFerme()) {
+            throw BusinessException.conflict("Ce centre est déjà fermé");
+        }
+        if (motif == null || motif.trim().length() < 5) {
+            throw BusinessException.invalid("Motif obligatoire pour fermer un centre",
+                    List.of("motif : 5 caractères minimum"));
+        }
+        LocalDate jour = date == null ? LocalDate.now() : date;
+        if (jour.isAfter(LocalDate.now())) {
+            throw BusinessException.invalid("Date de fermeture invalide", List.of("date : pas dans le futur"));
+        }
+        String texte = motif.trim();
+        c.setDateFermeture(jour);
+        c.setMotifFermeture(texte.length() > 255 ? texte.substring(0, 255) : texte);
+        c.setUpdatedBy(user.id());
+        c.setUpdatedAt(Instant.now());
+        String motifActivite = "Fermeture du centre : " + texte;
+        for (CentreActivite ca : centreActivites.findByCentreId(id)) {
+            if (ca.getDateCessation() == null) {
+                ca.setDateCessation(jour.isBefore(ca.getDateOuverture()) ? ca.getDateOuverture() : jour);
+                ca.setMotifCessation(motifActivite.length() > 255 ? motifActivite.substring(0, 255) : motifActivite);
+                ca.setFermeeAvecCentre(true);
+                centreActivites.save(ca);
+            }
+        }
+        audit.log(user.id(), "CENTRE_FERME", "centre", id, c.getCode() + " : " + texte);
+        return centres.save(c);
+    }
+
+    /** Réouverture d'un centre fermé (admin) : rouvre aussi les activités qui avaient été cessées par la fermeture. */
+    @Transactional
+    public Centre reopen(CurrentUser user, Long id) {
+        Centre c = centres.findById(id).orElseThrow(() -> BusinessException.notFound("Centre introuvable"));
+        if (!c.isFerme()) {
+            throw BusinessException.conflict("Ce centre n'est pas fermé");
+        }
+        c.setDateFermeture(null);
+        c.setMotifFermeture(null);
+        c.setUpdatedBy(user.id());
+        c.setUpdatedAt(Instant.now());
+        for (CentreActivite ca : centreActivites.findByCentreId(id)) {
+            if (ca.isFermeeAvecCentre()) {
+                ca.setDateCessation(null);
+                ca.setMotifCessation(null);
+                ca.setFermeeAvecCentre(false);
+                centreActivites.save(ca);
+            }
+        }
+        audit.log(user.id(), "CENTRE_ROUVERT", "centre", id, c.getCode());
+        return centres.save(c);
+    }
+
+    /** Réouverture d'une activité cessée (admin). Le centre doit être ouvert. */
+    @Transactional
+    public CentreActivite reopenActivity(CurrentUser user, Long centreId, Long centreActiviteId) {
+        Centre c = centres.findById(centreId).orElseThrow(() -> BusinessException.notFound("Centre introuvable"));
+        if (c.isFerme()) {
+            throw BusinessException.conflict("Rouvrez d'abord le centre");
+        }
+        CentreActivite ca = centreActivites.findById(centreActiviteId)
+                .filter(a -> a.getCentreId().equals(centreId))
+                .orElseThrow(() -> BusinessException.notFound("Activité du centre introuvable"));
+        if (ca.getDateCessation() == null) {
+            throw BusinessException.conflict("Cette activité n'est pas cessée");
+        }
+        ca.setDateCessation(null);
+        ca.setMotifCessation(null);
+        ca.setFermeeAvecCentre(false);
+        audit.log(user.id(), "ACTIVITE_ROUVERTE_ADMIN", "centre_activite", centreActiviteId, "centre " + centreId);
+        return centreActivites.save(ca);
+    }
+
+    public record ResponsableOption(Long id, String nom) {}
+
+    /**
+     * Agents actifs du centre, proposés comme responsable d'une activité. Seuls l'identifiant et le nom sont fournis :
+     * la page Personnel, elle, est réservée à l'administrateur.
+     */
+    @Transactional(readOnly = true)
+    public List<ResponsableOption> responsablesPossibles(CurrentUser user, Long centreId) {
+        Centre c = centres.findById(centreId).orElseThrow(() -> BusinessException.notFound("Centre introuvable"));
+        scope.assertCanWrite(user, c.getProvinceId());
+        return personnel.findByCentreIdAndActifTrueOrderByNomAscPrenomAsc(centreId).stream()
+                .map(p -> new ResponsableOption(p.getId(), p.getNom() + " " + p.getPrenom()))
+                .toList();
     }
 
     @Transactional

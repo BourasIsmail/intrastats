@@ -24,32 +24,34 @@ class UnitTests {
 
     @Test
     void completeRowIsValid() {
-        Valeurs v = new Valeurs(10, 20, 15, 1, 0, 2, 0, 0);
+        Valeurs v = new Valeurs(10, 20, 1, 0, 2, 0, 0);
         assertThat(Regles.complet(v, EtatCentre.ACTIF, null)).isEmpty();
     }
 
     @Test
     void allIndicatorsAreRequiredOnSubmit() {
-        Valeurs v = new Valeurs(10, 20, 15, 1, 0, 2, 0, null);
+        Valeurs v = new Valeurs(10, 20, 1, 0, 2, 0, null);
         assertThat(Regles.complet(v, EtatCentre.ACTIF, null)).hasSize(1).first().asString().contains("autre département");
     }
 
     @Test
-    void literacyCannotExceedBeneficiaries() {
-        Valeurs v = new Valeurs(10, 20, 31, 1, 0, 2, 0, 0);
-        assertThat(Regles.complet(v, EtatCentre.ACTIF, null)).hasSize(1).first().asString().contains("dépasse");
+    void totalBeneficiariesIsComputedFromMenAndWomen() {
+        assertThat(new Valeurs(10, 20, 1, 0, 2, 0, 0).totalBeneficiaires()).isEqualTo(30);
+        assertThat(new Valeurs(10, null, 1, 0, 2, 0, 0).totalBeneficiaires()).isEqualTo(10);
+        assertThat(new Valeurs(null, null, 1, 0, 2, 0, 0).totalBeneficiaires()).isNull();
+        assertThat(Valeurs.CLES).hasSize(7).doesNotContain("alphabetisation");
     }
 
     @Test
     void closedCentreNeedsReason() {
-        Valeurs v = new Valeurs(0, 0, 0, 1, 0, 0, 0, 0);
+        Valeurs v = new Valeurs(0, 0, 1, 0, 0, 0, 0);
         assertThat(Regles.complet(v, EtatCentre.FERME_TEMPORAIREMENT, " ab ")).hasSize(1);
         assertThat(Regles.complet(v, EtatCentre.FERME_TEMPORAIREMENT, "Travaux de réfection")).isEmpty();
     }
 
     @Test
     void boundsRejectNegativeAndTooLarge() {
-        assertThat(Regles.bornes(new Valeurs(-1, 100_000, null, null, null, null, null, null))).hasSize(2);
+        assertThat(Regles.bornes(new Valeurs(-1, 100_000, null, null, null, null, null))).hasSize(2);
         assertThat(Regles.bornes(Valeurs.vide())).isEmpty();
     }
 

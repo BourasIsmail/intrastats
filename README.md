@@ -48,7 +48,7 @@ npm test             # règles de validation
 
 ## Reprendre les données de l'ancienne base au premier démarrage
 
-Un fichier `donnees-initiales/V6_1__donnees_initiales.sql` (centres, activités, personnel, comptes) est exécuté **une seule fois** par Flyway au premier démarrage, juste après la création des tables. Sans ce fichier, l'application démarre avec une base vide. **Le profil `dev` ignore ce fichier** (il charge à la place les données d'exemple) : laissez `SPRING_PROFILES_ACTIVE=` vide dans `.env`.
+Un fichier `donnees-initiales/V7_1__donnees_initiales.sql` (centres, activités, personnel, comptes) est exécuté **une seule fois** par Flyway au premier démarrage, juste après la création des tables. Sans ce fichier, l'application démarre avec une base vide. **Le profil `dev` ignore ce fichier** (il charge à la place les données d'exemple) : laissez `SPRING_PROFILES_ACTIVE=` vide dans `.env`.
 
 ```bash
 docker compose down -v          # base vide (attention : efface la base actuelle)
@@ -56,7 +56,7 @@ docker compose down -v          # base vide (attention : efface la base actuelle
 docker compose up --build
 ```
 
-Un second fichier facultatif, `V6_2__statistiques_initiales.sql` (périodes et 627 772 lignes de statistiques depuis 2012, environ 50 Mo), se charge de la même façon, juste après le premier : le démarrage prend alors une quarantaine de secondes de plus.
+Un second fichier facultatif, `V7_2__statistiques_initiales.sql` (périodes et 627 772 lignes de statistiques depuis 2012, environ 50 Mo), se charge de la même façon, juste après le premier : le démarrage prend alors une quarantaine de secondes de plus.
 
 Les fichiers se génèrent avec `migration/importer.sh` puis `migration/exporter_donnees.sh` (voir `migration/README.md`). Le dossier `donnees-initiales/` n'est **pas versionné** (données personnelles : CIN, adresses, mots de passe chiffrés) : ne le publiez jamais.
 
@@ -64,8 +64,8 @@ Les fichiers se génèrent avec `migration/importer.sh` puis `migration/exporter
 
 | Rôle | Peut faire |
 |---|---|
-| **ADMIN** | Créer, clôturer et rouvrir les périodes ; gérer les utilisateurs ; gérer les centres, le **personnel** et le **catalogue des activités** ; **vérifier** les saisies (valider ou renvoyer) ; tout consulter et exporter |
-| **PROVINCIAL** | Gérer les centres, leurs activités et le personnel de **sa province** ; saisir et soumettre ses statistiques sur la période ouverte ; consulter ses périodes passées |
+| **ADMIN** | Créer, clôturer et rouvrir les périodes ; gérer les utilisateurs ; gérer les centres (fermeture et réouverture), le **personnel** et le **catalogue des activités** ; ouvrir **plusieurs périodes** à la fois ; **vérifier** les saisies (valider, ou renvoyer pour correction, même une saisie déjà validée) ; tout consulter et exporter |
+| **PROVINCIAL** | Gérer les centres et leurs activités de **sa province**, dont la **fermeture d'un centre** (seul l'admin le rouvre) ; **pas d'accès au personnel** (réservé à l'admin) ; saisir et soumettre ses statistiques sur la période ouverte ; consulter ses périodes passées |
 | **REGIONAL** | Consulter et exporter les statistiques et les centres des provinces de **sa région** (lecture seule ; pas d'accès au personnel : CIN, adresse, situation familiale) |
 
 **Mon profil** (tous les rôles) : chacun modifie son propre nom et son adresse e-mail, et change son mot de passe (ancien mot de passe exigé, 10 caractères minimum, différent de l'ancien). L'identifiant, le matricule, le rôle et le périmètre restent réservés à l'administrateur. Tant qu'un mot de passe est temporaire (compte créé ou réinitialisé par l'admin, ou mot de passe partagé à la migration), l'utilisateur est renvoyé vers cette page et doit le changer avant d'utiliser l'application.
@@ -75,13 +75,12 @@ Les droits fins sont dans les tables `droit` et `role_droit` : on peut en ajoute
 ## Cycle d'une saisie
 
 `BROUILLON` → `SOUMIS` → `VALIDE`, ou `SOUMIS` → `A_CORRIGER` (renvoi par l'admin, motif obligatoire) → `SOUMIS`.
-La saisie n'est possible que sur la période **ouverte**. Une période clôturée verrouille tout ; seul l'admin
-peut la rouvrir (une seule période ouverte à la fois). Chaque décision est tracée dans `journal_audit`.
+La saisie n'est possible que sur une période **ouverte** ; plusieurs périodes peuvent être ouvertes en même temps. Une période clôturée verrouille tout ; seul l'admin
+peut la rouvrir. L'admin peut renvoyer pour correction une saisie soumise **ou validée** (la période doit être ouverte). Chaque décision est tracée dans `journal_audit`.
 
 ## Règles de validation (client et serveur)
 
-- Huit indicateurs obligatoires à la soumission : entiers de 0 à 99 999.
-- Alphabétisation ≤ masculins + féminins.
+- Sept indicateurs obligatoires à la soumission : entiers de 0 à 99 999. Le **total des bénéficiaires** (masculins + féminins) est calculé automatiquement, il n'est pas saisi.
 - Si l'état du centre n'est pas « Actif » : motif d'au moins 5 caractères.
 - Avertissement non bloquant : centre actif sans aucun bénéficiaire.
 - À la vérification, un écart d'au moins 50 % et 5 unités par rapport au mois précédent est signalé.
@@ -98,14 +97,18 @@ Le navigateur applique les mêmes règles pour un retour immédiat (`frontend/sr
 | GET/POST | `/api/periodes` · POST `/{id}/cloturer`, `/{id}/rouvrir` | lecture : tous ; écriture : ADMIN |
 | GET | `/api/regions`, `/api/provinces`, `/api/communes` | selon le périmètre |
 | GET/POST/PUT | `/api/centres`, `/api/centres/{id}` (identité, localisation, foncier, équipements) · POST `/{id}/activites` · PUT `/{id}/activites/{n}` (responsable, capacité, superficie, gestion, partenaire, convention) · POST `/{id}/activites/{n}/cesser` | lecture : tous ; écriture : ADMIN, PROVINCIAL (sa province) |
+| POST | `/api/centres/{id}/fermer` (date, motif) | ADMIN, PROVINCIAL (sa province) |
+| POST | `/api/centres/{id}/rouvrir` · `/{id}/activites/{n}/rouvrir` | ADMIN |
+| GET | `/api/centres/{id}/responsables` (id et nom des agents actifs du centre) | ADMIN, PROVINCIAL (sa province) |
 | GET | `/api/activites` (liste de choix, activités actives) | tous |
-| GET/POST/PUT | `/api/personnel` (filtres `centreId`, `provinceId`, `q`, `actifSeulement`) | ADMIN, PROVINCIAL (sa province) |
+| GET/POST/PUT | `/api/personnel` (filtres `centreId`, `provinceId`, `q`, `actifSeulement`) | ADMIN |
 | GET/POST/PUT | `/api/admin/activites` (catalogue) · GET `/categories` | ADMIN |
 | GET | `/api/statistiques?periodeId&provinceId` | tableau (saisie, vérification ou consultation) |
 | PUT | `/api/statistiques/lignes` · POST `/soumettre`, `/brouillon` | PROVINCIAL |
 | POST | `/api/statistiques/valider`, `/renvoyer` | ADMIN |
 | GET | `/api/saisies` · `/api/tableau-de-bord` | selon le périmètre |
 | GET | `/api/statistiques/export.pdf` · `/export.xlsx` (`periodeId`, option `regionId` ou `provinceId`) | selon le périmètre : une section par province |
+| GET | `/api/statistiques/extraction.xlsx` · `/extraction.pdf` (`du`, `au` = périodes de début et de fin, `mode` = `DETAIL` ou `CUMUL`, option `regionId` ou `provinceId`) | selon le périmètre ; le PDF est limité à 15 000 lignes |
 | GET/POST/PUT | `/api/utilisateurs` · POST `/{id}/reinitialiser` | ADMIN |
 
 La documentation interactive (Swagger) est disponible sur `/swagger-ui.html` avec le profil `dev` uniquement.
@@ -147,3 +150,16 @@ cookie et lu côté serveur, donc la page arrive déjà dans le bon sens (droite
 - TLS : à terminer devant Nginx (ou un reverse proxy d'entreprise), puis `APP_COOKIE_SECURE=true`.
 - Premier `docker compose up` sur une machine avec Docker : les images n'ont pas pu être construites dans l'environnement de développement
   (les migrations, elles, ont été validées sur MySQL 8.0).
+
+## Extraction par période
+
+Dans la page Statistiques, le bouton **Extraction** ouvre une fenêtre : période de début, période de fin, périmètre (province affichée, région, tout le périmètre) et contenu :
+
+- **Détail par mois** : une ligne par centre, activité et mois, avec le total des bénéficiaires calculé et le statut de la saisie ;
+- **Cumul sur la plage** : une ligne par centre et activité, les valeurs mensuelles étant **additionnées** (avec le nombre de mois saisis). Attention : pour les effectifs d'agents, une somme de mois n'a pas de sens comme effectif ; divisez par le nombre de mois pour une moyenne.
+
+Un seul mois en détail donne l'export habituel du tableau de saisie. L'Excel peut contenir jusqu'à 800 000 lignes, le PDF 15 000 : au-delà, choisissez une plage plus courte, une région ou une province, ou le mode cumul.
+
+## Fermeture d'un centre
+
+Un administrateur ou le provincial d'une province ferme un centre (date et motif obligatoires) : toutes ses activités ouvertes sont cessées à cette date, il disparaît de la saisie des mois suivants et on ne peut plus lui ajouter d'activité. **Seul l'administrateur peut le rouvrir**, ce qui rouvre aussi les activités cessées par la fermeture (pas celles cessées à la main auparavant, qu'il peut rouvrir une à une).

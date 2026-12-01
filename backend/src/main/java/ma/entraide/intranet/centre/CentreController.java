@@ -29,7 +29,7 @@ import java.util.stream.Collectors;
 public class CentreController {
 
     public record CentreSummary(Long id, String code, String nomFr, String nomAr, Long provinceId,
-                                String provinceNom, String type, int nbActivites) {}
+                                String provinceNom, String type, int nbActivites, boolean ferme) {}
 
     public record ActiviteDto(Long id, Long activiteId, String nom, String nomAr, Integer capacite, String responsable,
                               LocalDate dateOuverture, LocalDate dateCessation, String motifCessation,
@@ -47,6 +47,7 @@ public class CentreController {
                                Long provinceId, Long communeId, String milieu, String adresse,
                                BigDecimal latitude, BigDecimal longitude, boolean positionExacte,
                                LocalDate dateConstruction, String telephone, String responsable,
+                               LocalDate dateFermeture, String motifFermeture,
                                FoncierDto foncier, EquipementDto equipement, List<ActiviteDto> activites) {}
 
     public record CentreRequest(@NotBlank @Size(max = 30) String code,
@@ -80,6 +81,8 @@ public class CentreController {
         }
     }
 
+    public record FermetureRequest(LocalDate date, @NotBlank @Size(max = 255) String motif) {}
+
     public record CessationRequest(LocalDate date, @Size(max = 255) String motif) {}
 
     public record CatalogueItem(Long id, String nom, String nomAr, String abreviation) {}
@@ -109,7 +112,7 @@ public class CentreController {
                 .collect(Collectors.toMap(Province::getId, Province::getNomFr));
         List<CentreSummary> content = result.getContent().stream()
                 .map(c -> new CentreSummary(c.getId(), c.getCode(), c.getNomFr(), c.getNomAr(), c.getProvinceId(),
-                        provinceNames.get(c.getProvinceId()), c.getType(), counts.getOrDefault(c.getId(), 0)))
+                        provinceNames.get(c.getProvinceId()), c.getType(), counts.getOrDefault(c.getId(), 0), c.isFerme()))
                 .toList();
         return new PageDto<>(content, result.getTotalElements(), result.getNumber(), result.getSize());
     }
@@ -155,6 +158,33 @@ public class CentreController {
         return detail(service.get(current.get(), id));
     }
 
+    /** Fermeture d'un centre : admin ou provincial de sa province. Cesse aussi ses activités ouvertes. */
+    @PostMapping("/centres/{id}/fermer")
+    @PreAuthorize("hasAuthority('CENTRE_GERER')")
+    public CentreDetail close(@PathVariable Long id, @Valid @RequestBody FermetureRequest r) {
+        return detail(service.close(current.get(), id, r.date(), r.motif()));
+    }
+
+    /** Réouverture : réservée à l'administrateur. */
+    @PostMapping("/centres/{id}/rouvrir")
+    @PreAuthorize("hasAuthority('CENTRE_ROUVRIR')")
+    public CentreDetail reopen(@PathVariable Long id) {
+        return detail(service.reopen(current.get(), id));
+    }
+
+    @PostMapping("/centres/{id}/activites/{centreActiviteId}/rouvrir")
+    @PreAuthorize("hasAuthority('CENTRE_ROUVRIR')")
+    public CentreDetail reopenActivity(@PathVariable Long id, @PathVariable Long centreActiviteId) {
+        service.reopenActivity(current.get(), id, centreActiviteId);
+        return detail(service.get(current.get(), id));
+    }
+
+    @GetMapping("/centres/{id}/responsables")
+    @PreAuthorize("hasAuthority('CENTRE_GERER')")
+    public List<CentreService.ResponsableOption> responsables(@PathVariable Long id) {
+        return service.responsablesPossibles(current.get(), id);
+    }
+
     @GetMapping("/activites")
     @PreAuthorize("hasAuthority('CENTRE_LIRE')")
     public List<CatalogueItem> catalog() {
@@ -187,6 +217,7 @@ public class CentreController {
         return new CentreDetail(c.getId(), c.getCode(), c.getNomFr(), c.getNomAr(), c.getCategorie(), c.getType(),
                 c.getProvinceId(), c.getCommuneId(), c.getMilieu(), c.getAdresse(), c.getLatitude(), c.getLongitude(),
                 c.isPositionExacte(), c.getDateConstruction(), c.getTelephone(), c.getResponsable(),
+                c.getDateFermeture(), c.getMotifFermeture(),
                 foncier, equipement, activites);
     }
 }

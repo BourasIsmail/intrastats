@@ -9,7 +9,7 @@ public interface PeriodeRepository extends JpaRepository<Periode, Long> {
 
     List<Periode> findAllByOrderByAnneeDescMoisDesc();
 
-    Optional<Periode> findByStatut(Periode.Statut statut);
+    List<Periode> findByStatutOrderByAnneeDescMoisDesc(Periode.Statut statut);
 
     boolean existsByAnneeAndMois(int annee, int mois);
 

@@ -3,7 +3,7 @@
 import { Fragment } from "react";
 import { useI18n } from "@/lib/i18n";
 import type { CleTraduction } from "@/lib/i18n/fr";
-import { CLES, parseEntier, type Saisi, type Verdict } from "@/lib/rules";
+import { CLES, parseEntier, totalBeneficiaires, type Saisi, type Verdict } from "@/lib/rules";
 import type { CleValeur, EtatCentre, Ligne } from "@/lib/types";
 
 export interface RowState {
@@ -26,6 +26,10 @@ interface Props {
 
 const ETATS: EtatCentre[] = ["ACTIF", "FERME_TEMPORAIREMENT", "FERME_DEFINITIVEMENT"];
 
+/** Colonnes d'indicateurs : le total des bénéficiaires (calculé, non saisi) vient après masculins et féminins. */
+type Colonne = CleValeur | "total";
+const COLONNES: Colonne[] = ["masculins", "feminins", "total", "agentsTitulaires", "agentsVacataires", "agentsVolontaires", "agentsAssociations", "agentsAutreDep"];
+
 /**
  * Tableau commun à la saisie (provincial), à la vérification (admin) et à la consultation (régional) :
  * le centre n'apparaît qu'une fois, ses activités sont groupées dessous.
@@ -37,12 +41,15 @@ export function SaisieTable({ lignes, etats, verdicts, editable, showEcarts, onC
   const vus = new Set<number>();
   const libelle = (cle: CleValeur) => t(`ind.${cle}` as CleTraduction);
 
-  const totaux = CLES.map((cle) =>
-    lignes.reduce((somme, l) => {
-      const p = parseEntier(etats[l.centreActiviteId]?.saisi[cle] ?? "");
-      return somme + (p.valeur ?? 0);
-    }, 0),
-  );
+  const totaux: Record<Colonne, number> = { masculins: 0, feminins: 0, total: 0, agentsTitulaires: 0, agentsVacataires: 0,
+    agentsVolontaires: 0, agentsAssociations: 0, agentsAutreDep: 0 };
+  for (const l of lignes) {
+    const saisi = etats[l.centreActiviteId]?.saisi;
+    if (!saisi) continue;
+    for (const cle of CLES) totaux[cle] += parseEntier(saisi[cle]).valeur ?? 0;
+    totaux.total += totalBeneficiaires(saisi) ?? 0;
+  }
+  const libelleColonne = (c: Colonne) => (c === "total" ? t("ind.total") : libelle(c));
 
   return (
     <div className="table-wrap">
@@ -58,8 +65,8 @@ export function SaisieTable({ lignes, etats, verdicts, editable, showEcarts, onC
             <th rowSpan={2}>{t("table.motif")}</th>
           </tr>
           <tr>
-            {CLES.map((cle) => (
-              <th key={cle}>{libelle(cle)}</th>
+            {COLONNES.map((c) => (
+              <th key={c}>{libelleColonne(c)}</th>
             ))}
           </tr>
         </thead>
@@ -95,7 +102,15 @@ export function SaisieTable({ lignes, etats, verdicts, editable, showEcarts, onC
                     </div>
                   )}
                 </td>
-                {CLES.map((cle) => {
+                {COLONNES.map((cle) => {
+                  if (cle === "total") {
+                    const total = totalBeneficiaires(etat.saisi);
+                    return (
+                      <td key={cle} className="total" aria-label={`${t("ind.total")} : ${nomActivite}, ${nomCentre}`}>
+                        {total === null ? "" : fmt(total)}
+                      </td>
+                    );
+                  }
                   const ecart = showEcarts && l.ecarts.includes(cle);
                   const invalide = editable && !!verdict?.champs[cle];
                   const classes = ["cell", invalide ? "invalid" : "", ecart ? "ecart" : ""].join(" ").trim();
@@ -150,8 +165,8 @@ export function SaisieTable({ lignes, etats, verdicts, editable, showEcarts, onC
         <tfoot>
           <tr>
             <td colSpan={2} style={{ textAlign: "start" }}>{t("table.total")}</td>
-            {totaux.map((total, i) => (
-              <Fragment key={CLES[i]}><td>{fmt(total)}</td></Fragment>
+            {COLONNES.map((c) => (
+              <Fragment key={c}><td>{fmt(totaux[c])}</td></Fragment>
             ))}
             <td colSpan={2} />
           </tr>

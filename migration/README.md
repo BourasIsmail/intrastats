@@ -21,18 +21,18 @@ docker compose exec db bash /migration/importer.sh
 Après `importer.sh` (base `entraide` migrée), exportez-la en un fichier SQL que l'application chargera toute seule sur une base vide :
 
 ```powershell
-docker compose exec db bash /migration/exporter_donnees.sh entraide /tmp/V6_1__donnees_initiales.sql
-docker compose cp db:/tmp/V6_1__donnees_initiales.sql donnees-initiales/
+docker compose exec db bash /migration/exporter_donnees.sh entraide
+docker compose cp db:/tmp/V7_1__donnees_initiales.sql donnees-initiales/
 ```
 
-Puis `docker compose down -v` et `docker compose up --build` : Flyway exécute le fichier une seule fois (version 6.1).
+Puis `docker compose down -v` et `docker compose up --build` : Flyway exécute le fichier une seule fois (version 7.1).
 
 **Avec l'historique des statistiques** : mettez aussi `periodicites.sql` et `statistiques.sql` dans le dossier d'exports, lancez `importer.sh` avec `--avec-statistiques` (il vérifie la présence de ces deux tables), puis exportez le second fichier :
 
 ```powershell
 docker compose exec db bash /migration/importer.sh /dumps --avec-statistiques
-docker compose exec db bash /migration/exporter_donnees.sh entraide /tmp/V6_2__statistiques_initiales.sql --statistiques
-docker compose cp db:/tmp/V6_2__statistiques_initiales.sql donnees-initiales/
+docker compose exec db bash /migration/exporter_donnees.sh entraide /tmp/V7_2__statistiques_initiales.sql --statistiques
+docker compose cp db:/tmp/V7_2__statistiques_initiales.sql donnees-initiales/
 ```
 
 Sur l'export examiné : 165 périodes (164 clôturées, septembre 2026 ouverte), 627 772 statistiques migrées, 15 586 lignes écartées car leur centre ou leur activité n'est pas migré, et les totaux de bénéficiaires de chacune des 148 périodes sont identiques entre l'ancienne et la nouvelle base. Le fichier contient des données personnelles : il est exclu de Git.

@@ -7,8 +7,9 @@ SET SESSION sql_mode = 'NO_ENGINE_SUBSTITUTION';
 SET NAMES utf8mb4;
 USE __NEW__;
 
--- periodicites.etat = 1 : période encore ouverte à la saisie. Sur l'export examiné, plusieurs périodes le sont à la fois
--- (janvier à septembre 2026) ; le nouveau système n'en admet qu'une : seule la plus récente reste ouverte.
+-- periodicites.etat = 1 : période encore ouverte à la saisie. Plusieurs périodes peuvent l'être à la fois (sur l'export
+-- examiné : janvier à septembre 2026), comme dans le nouveau système. Une période « etat = 1 » mais « pour_stat = 0 »
+-- (septembre 2012) n'est pas comptée dans les statistiques : elle est reprise clôturée.
 SET @etat_periode_ouverte = 1;
 
 -- --------------------------------------------------------------------------------------------
@@ -24,22 +25,16 @@ FROM __OLD__.periodicites WHERE mois BETWEEN 1 AND 12 AND annee >= 1990 GROUP BY
 
 INSERT INTO __NEW__.periode (id, mois, annee, annee_stat, statut, comptee_en_stats)
 SELECT MIN(p.id), p.mois, p.annee, LEFT(COALESCE(NULLIF(MAX(p.annee_stat), ''), CAST(p.annee AS CHAR)), 4),
-       CASE WHEN MAX(p.etat) = @etat_periode_ouverte THEN 'OUVERTE' ELSE 'CLOTUREE' END,
+       CASE WHEN MAX(p.etat) = @etat_periode_ouverte AND MAX(p.pour_stat) <> 0 THEN 'OUVERTE' ELSE 'CLOTUREE' END,
        MAX(p.pour_stat) <> 0
 FROM __OLD__.periodicites p
 WHERE p.mois BETWEEN 1 AND 12 AND p.annee >= 1990
 GROUP BY p.annee, p.mois;
 
--- Une seule période peut être ouverte : si plusieurs le sont, seule la plus récente le reste.
-UPDATE __NEW__.periode SET statut = 'CLOTUREE'
-WHERE statut = 'OUVERTE'
-  AND id <> (SELECT m.id FROM (SELECT id FROM __NEW__.periode WHERE statut = 'OUVERTE' ORDER BY annee DESC, mois DESC LIMIT 1) m);
-
 INSERT INTO __NEW__.migration_rapport (categorie, ancien_id, detail)
-SELECT 'periode_ouverte_cloturee', COUNT(*), 'périodes ouvertes dans l''ancienne base mais clôturées ici : une seule période peut être ouverte (la plus récente)'
+SELECT 'periode_ouverte_non_comptee', COUNT(*), 'périodes ouvertes (etat = 1) mais non comptées dans les statistiques (pour_stat = 0) : reprises clôturées'
 FROM __OLD__.periodicites o
-WHERE o.etat = @etat_periode_ouverte AND o.mois BETWEEN 1 AND 12 AND o.annee >= 1990
-  AND NOT EXISTS (SELECT 1 FROM __NEW__.periode np WHERE np.annee = o.annee AND np.mois = o.mois AND np.statut = 'OUVERTE')
+WHERE o.etat = @etat_periode_ouverte AND o.pour_stat = 0 AND o.mois BETWEEN 1 AND 12 AND o.annee >= 1990
 HAVING COUNT(*) > 0;
 
 INSERT INTO __NEW__.migration_rapport (categorie, ancien_id, detail)

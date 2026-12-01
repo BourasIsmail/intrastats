@@ -8,6 +8,7 @@ import { useI18n } from "@/lib/i18n";
 import type { CleTraduction } from "@/lib/i18n/fr";
 import { verifier, versSaisi, versValeurs, type Verdict } from "@/lib/rules";
 import type { CleValeur, EtatCentre, Resume, Saisie, SaisieStatut } from "@/lib/types";
+import { ExtractionModal } from "@/components/ExtractionModal";
 import { SaisieTable, type RowState } from "@/components/SaisieTable";
 import { PeriodeChip, Select, StatutChip } from "@/components/ui";
 
@@ -43,6 +44,7 @@ export default function StatistiquesPage() {
   const [motifDecision, setMotifDecision] = useState("");
   const [message, setMessage] = useState<{ ton: "ok" | "bad"; texte: string } | null>(null);
   const [occupe, setOccupe] = useState(false);
+  const [extraction, setExtraction] = useState(false);
 
   const estAdmin = user?.role === "ADMIN";
   const estProvincial = user?.role === "PROVINCIAL";
@@ -211,14 +213,7 @@ export default function StatistiquesPage() {
         <div className="actions">
           {saisie && (
             <>
-              <a className="btn" href={`/api/statistiques/export.pdf?${cible()}`}>{t("stats.exportPdf")}</a>
-              <a className="btn" href={`/api/statistiques/export.xlsx?${cible()}`}>{t("stats.exportExcel")}</a>
-              {exportRegion && (
-                <>
-                  <a className="btn" href={`/api/statistiques/export.pdf?periodeId=${saisie.periodeId}&regionId=${exportRegion}`}>{t("stats.regionPdf")}</a>
-                  <a className="btn" href={`/api/statistiques/export.xlsx?periodeId=${saisie.periodeId}&regionId=${exportRegion}`}>{t("stats.regionExcel")}</a>
-                </>
-              )}
+              <button className="btn" type="button" onClick={() => setExtraction(true)}>{t("stats.extraction")}</button>
             </>
           )}
           {estProvincial && editable && (
@@ -289,7 +284,7 @@ export default function StatistiquesPage() {
         )}
       </section>
 
-      {estAdmin && saisie?.statut === "SOUMIS" && (
+      {estAdmin && (saisie?.statut === "SOUMIS" || saisie?.statut === "VALIDE") && (
         <section className="card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <h2>{t("stats.decision")}</h2>
           <div className="field">
@@ -297,10 +292,17 @@ export default function StatistiquesPage() {
             <textarea id="motif" className="textarea" rows={3} value={motifDecision} onChange={(e) => setMotifDecision(e.target.value)} />
           </div>
           <div className="actions" style={{ justifyContent: "flex-end" }}>
-            <button className="btn danger" type="button" onClick={renvoyer} disabled={occupe || motifDecision.trim().length < 5}>{t("stats.renvoyer")}</button>
-            <button className="btn primary" type="button" onClick={valider} disabled={occupe}>{t("stats.valider")}</button>
+            <button className="btn danger" type="button" onClick={renvoyer} disabled={occupe || motifDecision.trim().length < 5}>{t(saisie?.statut === "VALIDE" ? "stats.renvoyerValidee" : "stats.renvoyer")}</button>
+            {saisie?.statut === "SOUMIS" && (
+              <button className="btn primary" type="button" onClick={valider} disabled={occupe}>{t("stats.valider")}</button>
+            )}
           </div>
         </section>
+      )}
+
+      {extraction && saisie && (
+        <ExtractionModal periodes={periodes} periodeInitiale={saisie.periodeId} provinceId={saisie.provinceId}
+                         regionId={exportRegion} estProvincial={estProvincial} onClose={() => setExtraction(false)} />
       )}
     </>
   );

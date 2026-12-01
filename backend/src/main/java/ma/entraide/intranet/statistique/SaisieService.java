@@ -274,13 +274,20 @@ public class SaisieService {
         if (!periode.isOuverte()) {
             throw BusinessException.conflict("La période est clôturée : rouvrez-la avant de renvoyer une saisie");
         }
-        SaisieProvince saisie = soumise(periodeId, provinceId);
+        // Une saisie soumise OU déjà validée peut être renvoyée pour correction (tant que la période est ouverte).
+        SaisieProvince saisie = saisies.findByProvinceIdAndPeriodeId(provinceId, periodeId)
+                .orElseThrow(() -> BusinessException.conflict("Cette province n'a rien soumis pour cette période"));
+        if (saisie.getStatut() != SaisieStatut.SOUMIS && saisie.getStatut() != SaisieStatut.VALIDE) {
+            throw BusinessException.conflict("Seule une saisie soumise ou validée peut être renvoyée pour correction (statut actuel : "
+                    + saisie.getStatut() + ")");
+        }
         saisie.setStatut(SaisieStatut.A_CORRIGER);
         saisie.setMotifRenvoi(motif.trim());
         saisie.setDecisionLe(Instant.now());
         saisie.setDecisionPar(user.id());
         saisies.save(saisie);
-        audit.log(user.id(), "SAISIE_RENVOYEE", "saisie_province", saisie.getId(), motif.trim());
+        audit.log(user.id(), "SAISIE_RENVOYEE", "saisie_province", saisie.getId(),
+                "province " + provinceId + ", période " + periodeId + " : " + motif.trim());
         return get(user, periodeId, provinceId);
     }
 

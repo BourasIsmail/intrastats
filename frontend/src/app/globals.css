@@ -210,3 +210,5 @@ body:has(dialog.modal[open]) { overflow: hidden; }
 .infos .info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .infos dt { font-size: 12px; color: var(--muted); }
 .infos dd { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+
+table.saisie td.total { font-weight: 700; background: var(--soft); text-align: center; vertical-align: middle; min-width: 64px; }

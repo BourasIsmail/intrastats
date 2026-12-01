@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { traduire, type Lang, type Translate } from "./i18n/core";
 import { fr } from "./i18n/fr";
 import { ar } from "./i18n/ar";
-import { CLES, ecartNotable, parseEntier, verifier, versSaisi, versValeurs, type Saisi } from "./rules";
+import { CLES, ecartNotable, parseEntier, totalBeneficiaires, verifier, versSaisi, versValeurs, type Saisi } from "./rules";
 
 const tFr: Translate = (cle, params) => traduire("fr", cle, params);
 const tAr: Translate = (cle, params) => traduire("ar", cle, params);
@@ -10,7 +10,6 @@ const tAr: Translate = (cle, params) => traduire("ar", cle, params);
 const complet = (): Saisi => ({
   masculins: "10",
   feminins: "20",
-  alphabetisation: "15",
   agentsTitulaires: "1",
   agentsVacataires: "0",
   agentsVolontaires: "2",
@@ -48,10 +47,10 @@ describe("verifier", () => {
     expect(strict.champs.agentsAutreDep).toBe("obligatoire");
   });
 
-  it("refuse une alphabétisation supérieure au total des bénéficiaires", () => {
-    const v = verifier({ ...complet(), alphabetisation: "31" }, "ACTIF", "", true, tFr);
-    expect(v.champs.alphabetisation).toBeDefined();
-    expect(v.erreurs.join(" ")).toContain("dépasse");
+  it("n'a plus de champ d'alphabétisation : sept indicateurs", () => {
+    expect(CLES).toHaveLength(7);
+    expect(CLES).not.toContain("alphabetisation" as never);
+    expect(Object.keys(complet())).toHaveLength(7);
   });
 
   it("exige un motif si le centre n'est pas actif", () => {
@@ -60,17 +59,26 @@ describe("verifier", () => {
   });
 
   it("avertit sans bloquer quand un centre actif n'a aucun bénéficiaire", () => {
-    const v = verifier({ ...complet(), masculins: "0", feminins: "0", alphabetisation: "0" }, "ACTIF", "", true, tFr);
+    const v = verifier({ ...complet(), masculins: "0", feminins: "0" }, "ACTIF", "", true, tFr);
     expect(v.erreurs).toEqual([]);
     expect(v.avertissements).toHaveLength(1);
   });
 
   it("produit les mêmes erreurs en arabe, avec les libellés arabes", () => {
-    const v = verifier({ ...complet(), alphabetisation: "31", agentsAutreDep: "" }, "FERME_TEMPORAIREMENT", "", true, tAr);
+    const v = verifier({ ...complet(), masculins: "-1", agentsAutreDep: "" }, "FERME_TEMPORAIREMENT", "", true, tAr);
     expect(v.erreurs).toHaveLength(3);
     expect(v.erreurs.join(" ")).toContain(ar["ind.agentsAutreDep"]);
-    expect(v.erreurs.join(" ")).not.toContain("dépasse");
-    expect(v.champs.alphabetisation).toBe(ar["regle.alphaCourt"]);
+    expect(v.erreurs.join(" ")).not.toContain("négatif");
+    expect(v.champs.masculins).toBe(ar["regle.negatif"]);
+  });
+});
+
+describe("totalBeneficiaires", () => {
+  it("additionne masculins et féminins, vide si rien n'est saisi", () => {
+    expect(totalBeneficiaires({ masculins: "10", feminins: "20" })).toBe(30);
+    expect(totalBeneficiaires({ masculins: "10", feminins: "" })).toBe(10);
+    expect(totalBeneficiaires({ masculins: "", feminins: "" })).toBeNull();
+    expect(totalBeneficiaires({ masculins: "abc", feminins: "5" })).toBe(5);
   });
 });
 
@@ -89,7 +97,7 @@ describe("conversions", () => {
     const valeurs = versValeurs(complet());
     expect(valeurs.masculins).toBe(10);
     expect(versSaisi(valeurs)).toEqual(complet());
-    expect(CLES).toHaveLength(8);
+    expect(CLES).toHaveLength(7);
   });
 });
 

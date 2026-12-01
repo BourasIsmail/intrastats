@@ -154,7 +154,8 @@ INSERT INTO activite_centre (id_centre, id_responsable, id_activite, capacite, s
 
 -- ---------------------------------------------------------------- périodes et statistiques
 INSERT INTO periodicites (id, mois, annee, annee_stat, etat, pour_stat) VALUES
-  (1, 8, 2026, '2026', 0, 0), (2, 9, 2026, '2026', 0, 1), (3, 10, 2026, '2026', 1, 1), (4, 10, 2026, '', 1, 1), (5, 13, 2026, '2026', 0, 1);
+  (1, 8, 2026, '2026', 0, 0), (2, 9, 2026, '2026', 0, 1), (3, 10, 2026, '2026', 1, 1), (4, 10, 2026, '', 1, 1), (5, 13, 2026, '2026', 0, 1),
+  (6, 11, 2026, '2026', 1, 1), (7, 7, 2026, '2026', 1, 0);   -- 6 : deuxième période ouverte ; 7 : etat 1 mais pour_stat 0
 INSERT INTO statistiques (id_activite, id_centre, id_periodicite, nb_beneficiaires_m, nb_beneficiaires_f, nb_beneficiaires_alph,
                           nb_pers_entraide_tit, nb_pers_entraide_vac, nb_pers_entraide_vol, nb_pers_part, nb_pers_prom,
                           date_saisie, etat_centre, motif, test) VALUES

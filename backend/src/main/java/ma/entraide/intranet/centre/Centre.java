@@ -61,6 +61,16 @@ public class Centre {
 
     private String responsable;
 
+    @Column(name = "date_fermeture")
+    private LocalDate dateFermeture;
+
+    @Column(name = "motif_fermeture")
+    private String motifFermeture;
+
+    public boolean isFerme() {
+        return dateFermeture != null;
+    }
+
     @Column(name = "created_at", updatable = false)
     private Instant createdAt = Instant.now();
 

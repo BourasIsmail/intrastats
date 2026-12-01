@@ -36,11 +36,6 @@ public final class Regles {
                 erreurs.add(Valeurs.LIBELLES.get(i) + " : obligatoire.");
             }
         }
-        if (v.alphabetisation() != null && v.masculins() != null && v.feminins() != null
-                && v.alphabetisation() > v.masculins() + v.feminins()) {
-            erreurs.add("Alphabétisation (" + v.alphabetisation() + ") dépasse le total des bénéficiaires ("
-                    + (v.masculins() + v.feminins()) + ").");
-        }
         if (etat != EtatCentre.ACTIF && (motif == null || motif.trim().length() < MOTIF_MIN)) {
             erreurs.add("Motif obligatoire si le centre n'est pas actif (" + MOTIF_MIN + " caractères minimum).");
         }

@@ -47,13 +47,14 @@ echo "  Activités ouvertes / cessées :"; q "SELECT CONCAT('    ouvertes : ', S
 if [[ "$(q "SELECT COUNT(*) FROM periode")" != "0" ]]; then
   echo; echo "3b) Périodes et statistiques"
   compte periode 165; compte saisie_province 11205; compte statistique 627772
-  zero "plus d'une période ouverte"                  "SELECT IF(SUM(statut='OUVERTE')>1,1,0) FROM periode"
+  n_ouv=$(q "SELECT COUNT(*) FROM periode WHERE statut='OUVERTE'")
+  if [[ "$n_ouv" == "9" ]]; then printf '  OK     %-22s %6s\n' "périodes ouvertes" "$n_ouv"; else printf '  ECART  %-22s %6s (attendu 9 : janvier à septembre 2026)\n' "périodes ouvertes" "$n_ouv"; fail=1; fi
   zero "statistiques sans période ou activité"       "SELECT COUNT(*) FROM statistique s LEFT JOIN periode p ON p.id=s.periode_id LEFT JOIN centre_activite ca ON ca.id=s.centre_activite_id WHERE p.id IS NULL OR ca.id IS NULL"
   zero "états de centre invalides"                   "SELECT COUNT(*) FROM statistique WHERE etat_centre NOT IN ('ACTIF','FERME_TEMPORAIREMENT','FERME_DEFINITIVEMENT')"
-  echo "  Période ouverte :"; q "SELECT CONCAT('    ', mois, '/', annee) FROM periode WHERE statut='OUVERTE'"
+  echo "  Périodes ouvertes :"; q "SELECT GROUP_CONCAT(CONCAT(mois, '/', annee) ORDER BY annee, mois SEPARATOR ', ') FROM periode WHERE statut='OUVERTE'" | sed 's/^/    /' 
   echo "  Saisies par statut :"; q "SELECT CONCAT('    ', statut, ' : ', COUNT(*)) FROM saisie_province GROUP BY statut"
 else
-  echo; echo "3b) Périodes et statistiques : aucune (non migrées ou fichier V6_2 absent)"
+  echo; echo "3b) Périodes et statistiques : aucune (non migrées ou fichier V7_2 absent)"
 fi
 
 echo; echo "4) Historique Flyway (rempli par l'application)"

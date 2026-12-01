@@ -1,7 +1,7 @@
 -- ============================================================================================
 -- Migration de l'ancienne base (__OLD__) vers le nouveau schéma (__NEW__).
 --
--- Prérequis : le nouveau schéma existe (migrations Flyway V1 à V6 appliquées, SANS le jeu d'exemples V100)
+-- Prérequis : le nouveau schéma existe (migrations Flyway V1 à V7 appliquées, SANS le jeu d'exemples V100)
 -- et les deux bases sont sur le même serveur MySQL 8. Lancer avec migration/migrate.sh.
 --
 -- Principes :

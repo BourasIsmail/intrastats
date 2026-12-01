@@ -30,6 +30,8 @@ public interface PersonnelRepository extends JpaRepository<Personnel, Long> {
 
     List<Personnel> findByIdIn(Collection<Long> ids);
 
+    List<Personnel> findByCentreIdAndActifTrueOrderByNomAscPrenomAsc(Long centreId);
+
     boolean existsByCinIgnoreCase(String cin);
 
     boolean existsByCinIgnoreCaseAndIdNot(String cin, Long id);

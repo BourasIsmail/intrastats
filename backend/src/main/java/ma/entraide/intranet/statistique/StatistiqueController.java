@@ -31,6 +31,7 @@ public class StatistiqueController {
 
     public record RenvoiRequest(@NotBlank @Size(max = 500) String motif) {}
 
+    private final ExtractionService extraction;
     private final SaisieService service;
     private final ExportService export;
     private final CurrentUsers current;
@@ -38,10 +39,11 @@ public class StatistiqueController {
     private final PdfExportService pdf;
 
     public StatistiqueController(SaisieService service, ExportService export, PdfExportService pdf,
-                                 CurrentUsers current) {
+                                 ExtractionService extraction, CurrentUsers current) {
         this.service = service;
         this.export = export;
         this.pdf = pdf;
+        this.extraction = extraction;
         this.current = current;
     }
 
@@ -123,5 +125,42 @@ public class StatistiqueController {
                         .filename("statistiques-periode-" + periodeId + ".xlsx", StandardCharsets.UTF_8).build().toString())
                 .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
                 .body(data);
+    }
+
+    /** Extraction Excel sur une plage de périodes (du ... au ...), en détail par mois ou en cumul. */
+    @GetMapping("/statistiques/extraction.xlsx")
+    @PreAuthorize("hasAuthority('STATISTIQUE_LIRE')")
+    public ResponseEntity<byte[]> extractionXlsx(@RequestParam Long du, @RequestParam Long au,
+                                                 @RequestParam(defaultValue = "DETAIL") String mode,
+                                                 @RequestParam(required = false) Long regionId,
+                                                 @RequestParam(required = false) Long provinceId) {
+        ExtractionService.Critere c = extraction.critere(current.get(), du, au, mode, regionId, provinceId);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                        .filename(nomFichier(c, "xlsx"), StandardCharsets.UTF_8).build().toString())
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(extraction.xlsx(c));
+    }
+
+    @GetMapping("/statistiques/extraction.pdf")
+    @PreAuthorize("hasAuthority('STATISTIQUE_LIRE')")
+    public ResponseEntity<byte[]> extractionPdf(@RequestParam Long du, @RequestParam Long au,
+                                                @RequestParam(defaultValue = "DETAIL") String mode,
+                                                @RequestParam(required = false) Long regionId,
+                                                @RequestParam(required = false) Long provinceId) {
+        ExtractionService.Critere c = extraction.critere(current.get(), du, au, mode, regionId, provinceId);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                        .filename(nomFichier(c, "pdf"), StandardCharsets.UTF_8).build().toString())
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(pdf.extraction(c));
+    }
+
+    private static String nomFichier(ExtractionService.Critere c, String extension) {
+        String plage = String.format("%d-%02d", c.debut().getAnnee(), c.debut().getMois());
+        if (!c.debut().getId().equals(c.fin().getId())) {
+            plage += String.format("_%d-%02d", c.fin().getAnnee(), c.fin().getMois());
+        }
+        return "extraction-" + plage + "-" + c.mode().name().toLowerCase() + "." + extension;
     }
 }

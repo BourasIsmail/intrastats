@@ -10,7 +10,7 @@ import java.util.List;
 
 /**
  * Cycle de vie d'une période : OUVERTE (saisie possible) puis CLOTUREE (tout verrouillé).
- * Une seule période peut être ouverte à la fois. Seul l'admin crée, clôture ou rouvre.
+ * Plusieurs périodes peuvent être ouvertes en même temps (rattrapage, corrections). Seul l'admin crée, clôture ou rouvre.
  */
 @Service
 public class PeriodeService {
@@ -41,9 +41,6 @@ public class PeriodeService {
         if (repo.existsByAnneeAndMois(annee, mois)) {
             throw BusinessException.conflict("Cette période existe déjà");
         }
-        if (repo.findByStatut(Periode.Statut.OUVERTE).isPresent()) {
-            throw BusinessException.conflict("Une période est déjà ouverte : clôturez-la avant d'en ouvrir une autre");
-        }
         Periode p = new Periode();
         p.setMois(mois);
         p.setAnnee(annee);
@@ -71,9 +68,6 @@ public class PeriodeService {
         Periode p = get(id);
         if (p.isOuverte()) {
             throw BusinessException.conflict("La période est déjà ouverte");
-        }
-        if (repo.findByStatut(Periode.Statut.OUVERTE).isPresent()) {
-            throw BusinessException.conflict("Une autre période est ouverte : clôturez-la d'abord");
         }
         p.setStatut(Periode.Statut.OUVERTE);
         audit.log(by.id(), "PERIODE_ROUVERTE", "periode", id, null);

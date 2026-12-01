@@ -15,7 +15,7 @@ NEW=entraide_new_test
 echo "→ Ancienne base synthétique ($OLD)"
 sed "s/__OLD__/$OLD/g" "$DIR/ancienne_base_exemple.sql" | "${MYSQL[@]}"
 
-echo "→ Nouveau schéma vide ($NEW), migrations Flyway V1 à V6"
+echo "→ Nouveau schéma vide ($NEW), migrations Flyway V1 à V7"
 "${MYSQL[@]}" -e "DROP DATABASE IF EXISTS $NEW; CREATE DATABASE $NEW CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
 for f in "$ROOT"/backend/src/main/resources/db/migration/V*.sql; do "${MYSQL[@]}" "$NEW" < "$f"; done
 
@@ -63,8 +63,9 @@ check "responsable introuvable laissé vide et signalé"     "NULL|1" "SELECT CO
 check "partenariat et date de convention repris"           "ASSOCIATION|Association Espoir|2020-06-30" "SELECT CONCAT(gestion, '|', partenaire, '|', date_convention) FROM $NEW.centre_activite WHERE centre_id = 2 AND activite_id = 2"
 check "cogestion reconnue"                                 "COGESTION" "SELECT gestion FROM $NEW.centre_activite WHERE centre_id = 3 AND activite_id = 3"
 check "gestion inconnue devient « autre » avec précision"  "AUTRE|Commune de Salé" "SELECT CONCAT(gestion, '|', gestion_autre) FROM $NEW.centre_activite WHERE centre_id = 3 AND activite_id = 4"
-check "périodes (invalide et doublon écartés)"            "3" "SELECT COUNT(*) FROM $NEW.periode"
-check "une seule période ouverte"                         "1" "SELECT COUNT(*) FROM $NEW.periode WHERE statut = 'OUVERTE'"
+check "périodes (invalide et doublon écartés)"            "5" "SELECT COUNT(*) FROM $NEW.periode"
+check "plusieurs périodes restent ouvertes (octobre, novembre)" "2" "SELECT COUNT(*) FROM $NEW.periode WHERE statut = 'OUVERTE'"
+check "période etat=1 mais pour_stat=0 : clôturée"          "CLOTUREE" "SELECT statut FROM $NEW.periode WHERE mois = 7 AND annee = 2026"
 check "ligne de test non migrée"                          "0" "SELECT COUNT(*) FROM $NEW.statistique st JOIN $NEW.centre_activite ca ON ca.id = st.centre_activite_id WHERE ca.centre_id = 1 AND ca.activite_id = 1"
 check "total septembre identique (hors ligne de test)"    "205" "SELECT SUM(masculins + feminins) FROM $NEW.statistique st JOIN $NEW.periode p ON p.id = st.periode_id WHERE p.mois = 9"
 check "doublon de période : la saisie la plus récente gagne" "73" "SELECT masculins + feminins FROM $NEW.statistique st JOIN $NEW.centre_activite ca ON ca.id = st.centre_activite_id JOIN $NEW.periode p ON p.id = st.periode_id WHERE ca.centre_id = 2 AND ca.activite_id = 1 AND p.mois = 10"

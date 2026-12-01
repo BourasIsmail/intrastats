@@ -88,7 +88,7 @@ export default function CentresPage() {
               {data?.content.map((c) => (
                 <tr key={c.id}>
                   <td className="muted num" style={{ textAlign: "start" }} dir="ltr">{c.code}</td>
-                  <td><Link href={`/centres/${c.id}`} style={{ fontWeight: 700, textDecoration: "none" }}>{nom(c.nomFr, c.nomAr)}</Link></td>
+                  <td><Link href={`/centres/${c.id}`} style={{ fontWeight: 700, textDecoration: "none" }}>{nom(c.nomFr, c.nomAr)}</Link>{c.ferme && <span className="chip bad" style={{ marginInlineStart: 8 }}>{t("centre.chipFerme")}</span>}</td>
                   <td>{c.provinceNom}</td>
                   <td className="muted">{c.type}</td>
                   <td className="num" style={{ textAlign: "start" }}>{fmt(c.nbActivites)}</td>

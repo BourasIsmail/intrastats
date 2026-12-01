@@ -66,19 +66,19 @@ class ApiIntegrationTest {
                 .andExpect(status().isOk()).andReturn());
     }
 
-    private String ligne(long centreActiviteId, int m, int f, int alpha, String etat, String motif) {
+    private String ligne(long centreActiviteId, int m, int f, String etat, String motif) {
         return "{\"centreActiviteId\":" + centreActiviteId + ",\"valeurs\":{\"masculins\":" + m + ",\"feminins\":" + f
-                + ",\"alphabetisation\":" + alpha + ",\"agentsTitulaires\":1,\"agentsVacataires\":0,"
+                + ",\"agentsTitulaires\":1,\"agentsVacataires\":0,"
                 + "\"agentsVolontaires\":1,\"agentsAssociations\":0,\"agentsAutreDep\":0},\"etat\":\"" + etat
                 + "\",\"motif\":" + (motif == null ? "null" : "\"" + motif + "\"") + "}";
     }
 
     /** Remplit correctement les 5 activités de Salé (ids 2 à 6). */
     private String saisieComplete() {
-        return "{\"lignes\":[" + ligne(2, 20, 78, 60, "ACTIF", null) + "," + ligne(3, 14, 11, 0, "ACTIF", null) + ","
-                + ligne(4, 22, 19, 0, "ACTIF", null) + ","
-                + ligne(5, 0, 0, 0, "FERME_TEMPORAIREMENT", "Travaux de réfection") + ","
-                + ligne(6, 18, 45, 30, "ACTIF", null) + "]}";
+        return "{\"lignes\":[" + ligne(2, 20, 78, "ACTIF", null) + "," + ligne(3, 14, 11, "ACTIF", null) + ","
+                + ligne(4, 22, 19, "ACTIF", null) + ","
+                + ligne(5, 0, 0, "FERME_TEMPORAIREMENT", "Travaux de réfection") + ","
+                + ligne(6, 18, 45, "ACTIF", null) + "]}";
     }
 
     // ------------------------------------------------------------ authentification
@@ -135,21 +135,39 @@ class ApiIntegrationTest {
     // ------------------------------------------------------------ périodes
 
     @Test
-    void onlyOnePeriodCanBeOpenAndOnlyAdminManagesPeriods() throws Exception {
+    void severalPeriodsCanBeOpenAtTheSameTimeAndOnlyAdminManagesPeriods() throws Exception {
         Cookie admin = login("admin", "admin2026");
         Cookie prov = login("prov.sale", "prov2026");
 
-        // une période est déjà ouverte (octobre) : refus
+        // octobre est ouverte : on peut en ouvrir une autre (novembre) sans clôturer la première
+        JsonNode novembre = body(mvc.perform(with(post("/api/periodes"), admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"mois\":11,\"annee\":2026}")).andExpect(status().isOk()).andReturn());
+        long novembreId = novembre.get("id").asLong();
+        em.flush();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM periode WHERE statut = 'OUVERTE'", Integer.class)).isEqualTo(2);
+        // la même période ne peut pas être créée deux fois
         mvc.perform(with(post("/api/periodes"), admin).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"mois\":11,\"annee\":2026}")).andExpect(status().isConflict());
+
+        // le provincial saisit dans chacune des deux périodes ouvertes
+        for (long periode : new long[]{OCTOBRE, novembreId}) {
+            mvc.perform(with(put("/api/statistiques/lignes?periodeId=" + periode + "&provinceId=" + SALE), prov)
+                    .contentType(MediaType.APPLICATION_JSON).content(saisieComplete())).andExpect(status().isOk());
+        }
+
         // un provincial ne gère pas les périodes
         mvc.perform(with(post("/api/periodes/" + OCTOBRE + "/cloturer"), prov)).andExpect(status().isForbidden());
-
         mvc.perform(with(post("/api/periodes/" + OCTOBRE + "/cloturer"), admin)).andExpect(status().isOk());
-        mvc.perform(with(post("/api/periodes"), admin).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"mois\":11,\"annee\":2026}")).andExpect(status().isOk());
-        // octobre ne peut plus être rouverte tant que novembre est ouverte
-        mvc.perform(with(post("/api/periodes/" + OCTOBRE + "/rouvrir"), admin)).andExpect(status().isConflict());
+        // octobre clôturée : verrouillée ; novembre reste ouverte
+        mvc.perform(with(put("/api/statistiques/lignes?periodeId=" + OCTOBRE + "&provinceId=" + SALE), prov)
+                .contentType(MediaType.APPLICATION_JSON).content(saisieComplete())).andExpect(status().isConflict());
+        mvc.perform(with(put("/api/statistiques/lignes?periodeId=" + novembreId + "&provinceId=" + SALE), prov)
+                .contentType(MediaType.APPLICATION_JSON).content(saisieComplete())).andExpect(status().isOk());
+        // l'admin peut rouvrir octobre alors que novembre est encore ouverte
+        mvc.perform(with(post("/api/periodes/" + OCTOBRE + "/rouvrir"), admin)).andExpect(status().isOk());
+        em.flush();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM periode WHERE statut = 'OUVERTE'", Integer.class)).isEqualTo(2);
+        mvc.perform(with(post("/api/periodes/" + OCTOBRE + "/rouvrir"), admin)).andExpect(status().isConflict());   // déjà ouverte
     }
 
     // ------------------------------------------------------------ périmètre
@@ -208,7 +226,7 @@ class ApiIntegrationTest {
         // 1. brouillon incomplet : enregistré, mais refusé à la soumission
         mvc.perform(with(put("/api/statistiques/lignes?periodeId=" + OCTOBRE + "&provinceId=" + SALE), prov)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"lignes\":[" + ligne(2, 20, 78, 60, "ACTIF", null) + "]}")).andExpect(status().isOk());
+                .content("{\"lignes\":[" + ligne(2, 20, 78, "ACTIF", null) + "]}")).andExpect(status().isOk());
         assertThat(saisie(prov, SALE).get("statut").asText()).isEqualTo("BROUILLON");
         MvcResult refused = mvc.perform(with(post("/api/statistiques/soumettre?periodeId=" + OCTOBRE + "&provinceId=" + SALE), prov))
                 .andExpect(status().isUnprocessableEntity()).andReturn();
@@ -282,7 +300,7 @@ class ApiIntegrationTest {
         Cookie prov = login("prov.sale", "prov2026");
         mvc.perform(with(put("/api/statistiques/lignes?periodeId=" + OCTOBRE + "&provinceId=" + SALE), prov)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"lignes\":[" + ligne(2, -5, 10, 0, "ACTIF", null) + "]}")).andExpect(status().isUnprocessableEntity());
+                .content("{\"lignes\":[" + ligne(2, -5, 10, "ACTIF", null) + "]}")).andExpect(status().isUnprocessableEntity());
     }
 
     @Test
@@ -291,7 +309,7 @@ class ApiIntegrationTest {
         // activité 7 = Centre Maamora (Kénitra)
         mvc.perform(with(put("/api/statistiques/lignes?periodeId=" + OCTOBRE + "&provinceId=" + SALE), prov)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"lignes\":[" + ligne(7, 1, 1, 0, "ACTIF", null) + "]}")).andExpect(status().isUnprocessableEntity());
+                .content("{\"lignes\":[" + ligne(7, 1, 1, "ACTIF", null) + "]}")).andExpect(status().isUnprocessableEntity());
         // et pas dans une autre province non plus
         mvc.perform(with(put("/api/statistiques/lignes?periodeId=" + OCTOBRE + "&provinceId=" + KENITRA), prov)
                 .contentType(MediaType.APPLICATION_JSON).content(saisieComplete())).andExpect(status().isForbidden());
@@ -537,51 +555,55 @@ class ApiIntegrationTest {
     }
 
     @Test
-    void personnelIsScopedAndRegionalHasNoAccess() throws Exception {
+    void personnelPageIsReservedToTheAdmin() throws Exception {
+        Cookie admin = login("admin", "admin2026");
         Cookie prov = login("prov.sale", "prov2026");
-        JsonNode liste = body(mvc.perform(with(get("/api/personnel"), prov)).andExpect(status().isOk()).andReturn());
-        assertThat(liste.get("total").asInt()).isEqualTo(3);      // Salé seulement
-        JsonNode parCentre = body(mvc.perform(with(get("/api/personnel?centreId=2&actifSeulement=true"), prov))
+        Cookie reg = login("reg.rsk", "reg2026");
+        String agent = "{\"nom\":\"Nouri\",\"prenom\":\"Hind\",\"cin\":\"Z900001\",\"sexe\":\"F\",\"centreId\":2,\"nbEnfants\":1}";
+
+        // le provincial et le régional n'ont plus aucun accès au personnel
+        mvc.perform(with(get("/api/personnel"), prov)).andExpect(status().isForbidden());
+        mvc.perform(with(get("/api/personnel/1"), prov)).andExpect(status().isForbidden());
+        mvc.perform(with(post("/api/personnel"), prov).contentType(MediaType.APPLICATION_JSON).content(agent)).andExpect(status().isForbidden());
+        mvc.perform(with(get("/api/personnel"), reg)).andExpect(status().isForbidden());
+        // et leurs droits ne contiennent plus le personnel
+        JsonNode moi = body(mvc.perform(with(get("/api/auth/me"), prov)).andExpect(status().isOk()).andReturn());
+        assertThat(moi.get("droits").toString()).doesNotContain("PERSONNEL");
+        assertThat(body(mvc.perform(with(get("/api/auth/me"), admin)).andExpect(status().isOk()).andReturn())
+                .get("droits").toString()).contains("PERSONNEL_LIRE").contains("PERSONNEL_GERER");
+
+        // l'admin garde la gestion complète, avec filtres par province et par centre
+        JsonNode sale = body(mvc.perform(with(get("/api/personnel?provinceId=" + SALE), admin)).andExpect(status().isOk()).andReturn());
+        assertThat(sale.get("total").asInt()).isEqualTo(3);
+        JsonNode parCentre = body(mvc.perform(with(get("/api/personnel?centreId=2&actifSeulement=true"), admin))
                 .andExpect(status().isOk()).andReturn());
         assertThat(parCentre.get("total").asInt()).isEqualTo(2);
-
-        // un agent de Kénitra est invisible pour Salé
-        mvc.perform(with(get("/api/personnel/3"), prov)).andExpect(status().isForbidden());
-        mvc.perform(with(get("/api/personnel?provinceId=" + KENITRA), prov)).andExpect(status().isForbidden());
-
-        // création : la province vient du centre ; CIN en double refusé
-        String agent = "{\"nom\":\"Nouri\",\"prenom\":\"Hind\",\"cin\":\"Z900001\",\"sexe\":\"F\",\"centreId\":2,\"nbEnfants\":1}";
-        JsonNode cree = body(mvc.perform(with(post("/api/personnel"), prov).contentType(MediaType.APPLICATION_JSON).content(agent))
+        JsonNode cree = body(mvc.perform(with(post("/api/personnel"), admin).contentType(MediaType.APPLICATION_JSON).content(agent))
                 .andExpect(status().isOk()).andReturn());
-        assertThat(cree.get("provinceId").asLong()).isEqualTo(SALE);
+        assertThat(cree.get("provinceId").asLong()).isEqualTo(SALE);          // la province vient du centre
         assertThat(cree.get("centreNom").asText()).isEqualTo("Centre Tabriquet");
-        mvc.perform(with(post("/api/personnel"), prov).contentType(MediaType.APPLICATION_JSON).content(agent))
-                .andExpect(status().isConflict());
-        // un provincial ne peut pas créer un agent dans le centre d'une autre province
-        mvc.perform(with(post("/api/personnel"), prov).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"nom\":\"X\",\"prenom\":\"Y\",\"centreId\":5}")).andExpect(status().isForbidden());
-        // sexe invalide
-        mvc.perform(with(post("/api/personnel"), prov).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(with(post("/api/personnel"), admin).contentType(MediaType.APPLICATION_JSON).content(agent)).andExpect(status().isConflict());
+        mvc.perform(with(post("/api/personnel"), admin).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"nom\":\"X\",\"prenom\":\"Y\",\"sexe\":\"Q\"}")).andExpect(status().isUnprocessableEntity());
-
-        // modification
-        long id = cree.get("id").asLong();
-        JsonNode maj = body(mvc.perform(with(put("/api/personnel/" + id), prov).contentType(MediaType.APPLICATION_JSON)
-                .content(agent.replace("\"nbEnfants\":1", "\"nbEnfants\":2,\"actif\":false")))
-                .andExpect(status().isOk()).andReturn());
+        JsonNode maj = body(mvc.perform(with(put("/api/personnel/" + cree.get("id").asLong()), admin).contentType(MediaType.APPLICATION_JSON)
+                .content(agent.replace("\"nbEnfants\":1", "\"nbEnfants\":2,\"actif\":false"))).andExpect(status().isOk()).andReturn());
         assertThat(maj.get("nbEnfants").asInt()).isEqualTo(2);
         assertThat(maj.get("actif").asBoolean()).isFalse();
+    }
 
-        // le régional n'a aucun accès au personnel
-        Cookie reg = login("reg.rsk", "reg2026");
-        mvc.perform(with(get("/api/personnel"), reg)).andExpect(status().isForbidden());
-        mvc.perform(with(post("/api/personnel"), reg).contentType(MediaType.APPLICATION_JSON).content(agent))
-                .andExpect(status().isForbidden());
-
-        // l'admin voit tout
-        Cookie admin = login("admin", "admin2026");
-        JsonNode tout = body(mvc.perform(with(get("/api/personnel"), admin)).andExpect(status().isOk()).andReturn());
-        assertThat(tout.get("total").asInt()).isGreaterThanOrEqualTo(5);
+    @Test
+    void provincialStillPicksAnActivityManagerWithoutSeeingThePersonnelPage() throws Exception {
+        Cookie prov = login("prov.sale", "prov2026");
+        // seuls l'identifiant et le nom des agents actifs du centre sont fournis (centre 2 : Benali et Alaoui ; Tazi est inactif)
+        JsonNode options = body(mvc.perform(with(get("/api/centres/2/responsables"), prov)).andExpect(status().isOk()).andReturn());
+        assertThat(options.toString()).contains("Benali Samira").contains("Alaoui Youssef").doesNotContain("Tazi");
+        assertThat(options.get(0).size()).isEqualTo(2);                       // id + nom, rien d'autre (ni CIN, ni adresse)
+        // centre d'une autre province : refusé ; le régional ne gère pas les centres
+        mvc.perform(with(get("/api/centres/5/responsables"), prov)).andExpect(status().isForbidden());
+        mvc.perform(with(get("/api/centres/2/responsables"), login("reg.rsk", "reg2026"))).andExpect(status().isForbidden());
+        // le responsable choisi est bien enregistré
+        mvc.perform(with(put("/api/centres/2/activites/2"), prov).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"responsableId\":2,\"capacite\":60}")).andExpect(status().isOk());
     }
 
     @Test
@@ -695,5 +717,216 @@ class ApiIntegrationTest {
         login("prov.kenitra", "Nouveau-mdp-2026");
         assertThat(jdbc.queryForObject("SELECT mot_de_passe FROM utilisateur WHERE login = 'prov.kenitra'", String.class))
                 .startsWith("{bcrypt}");
+    }
+
+    // ------------------------------------------------------------ fermeture d'un centre
+
+    private JsonNode activiteDuCentre(JsonNode centre, long centreActiviteId) {
+        for (JsonNode a : centre.get("activites")) {
+            if (a.get("id").asLong() == centreActiviteId) return a;
+        }
+        throw new AssertionError("activité " + centreActiviteId + " absente");
+    }
+
+    @Test
+    void closingACentreCeasesItsActivitiesAndOnlyTheAdminReopens() throws Exception {
+        Cookie prov = login("prov.sale", "prov2026");
+        Cookie admin = login("admin", "admin2026");
+        Cookie provKenitra = login("prov.kenitra", "prov2026");
+        // centre 3 (Salé) : activités 4 et 5 ouvertes ; on cesse déjà la 5 à la main
+        mvc.perform(with(post("/api/centres/3/activites/5/cesser"), prov).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"date\":\"2026-01-31\",\"motif\":\"Cessation volontaire\"}")).andExpect(status().isOk());
+
+        // fermer : motif obligatoire, pas de date future, province du compte uniquement
+        mvc.perform(with(post("/api/centres/3/fermer"), prov).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"date\":\"2026-09-30\",\"motif\":\"ab\"}")).andExpect(status().isUnprocessableEntity());
+        mvc.perform(with(post("/api/centres/3/fermer"), prov).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"date\":\"2999-01-01\",\"motif\":\"Travaux de réfection\"}")).andExpect(status().isUnprocessableEntity());
+        mvc.perform(with(post("/api/centres/3/fermer"), provKenitra).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"date\":\"2026-09-30\",\"motif\":\"Travaux de réfection\"}")).andExpect(status().isForbidden());
+        mvc.perform(with(post("/api/centres/3/fermer"), login("reg.rsk", "reg2026")).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"date\":\"2026-09-30\",\"motif\":\"Travaux de réfection\"}")).andExpect(status().isForbidden());
+
+        JsonNode ferme = body(mvc.perform(with(post("/api/centres/3/fermer"), prov).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"date\":\"2026-09-30\",\"motif\":\"Travaux de réfection\"}")).andExpect(status().isOk()).andReturn());
+        assertThat(ferme.get("dateFermeture").asText()).isEqualTo("2026-09-30");
+        assertThat(ferme.get("motifFermeture").asText()).isEqualTo("Travaux de réfection");
+        assertThat(activiteDuCentre(ferme, 4).get("dateCessation").asText()).isEqualTo("2026-09-30");
+        assertThat(activiteDuCentre(ferme, 4).get("motifCessation").asText()).contains("Fermeture du centre");
+        assertThat(activiteDuCentre(ferme, 5).get("dateCessation").asText()).isEqualTo("2026-01-31");   // cessée avant : inchangée
+
+        // déjà fermé ; plus d'activité ajoutable ; le centre sort de la saisie d'octobre
+        mvc.perform(with(post("/api/centres/3/fermer"), prov).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"motif\":\"Travaux de réfection\"}")).andExpect(status().isConflict());
+        mvc.perform(with(post("/api/centres/3/activites"), prov).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"activiteId\":1}")).andExpect(status().isConflict());
+        JsonNode octobre = saisie(prov, SALE);
+        for (JsonNode l : octobre.get("lignes")) {
+            assertThat(l.get("centreActiviteId").asLong()).isNotIn(4L, 5L);
+        }
+        JsonNode liste = body(mvc.perform(with(get("/api/centres?q=Hay Salam"), prov)).andExpect(status().isOk()).andReturn());
+        assertThat(liste.get("content").get(0).get("ferme").asBoolean()).isTrue();
+
+        // seul l'admin rouvre (centre et activités)
+        mvc.perform(with(post("/api/centres/3/rouvrir"), prov)).andExpect(status().isForbidden());
+        mvc.perform(with(post("/api/centres/3/activites/5/rouvrir"), prov)).andExpect(status().isForbidden());
+        mvc.perform(with(post("/api/centres/3/activites/5/rouvrir"), admin)).andExpect(status().isConflict());   // centre encore fermé
+        JsonNode rouvert = body(mvc.perform(with(post("/api/centres/3/rouvrir"), admin)).andExpect(status().isOk()).andReturn());
+        assertThat(rouvert.get("dateFermeture").isNull()).isTrue();
+        assertThat(activiteDuCentre(rouvert, 4).get("dateCessation").isNull()).isTrue();                  // rouverte avec le centre
+        assertThat(activiteDuCentre(rouvert, 5).get("dateCessation").asText()).isEqualTo("2026-01-31");  // cessée à la main : reste cessée
+        mvc.perform(with(post("/api/centres/3/rouvrir"), admin)).andExpect(status().isConflict());        // pas fermé
+        JsonNode apres = body(mvc.perform(with(post("/api/centres/3/activites/5/rouvrir"), admin)).andExpect(status().isOk()).andReturn());
+        assertThat(activiteDuCentre(apres, 5).get("dateCessation").isNull()).isTrue();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM journal_audit WHERE action IN ('CENTRE_FERME','CENTRE_ROUVERT')", Integer.class)).isEqualTo(2);
+    }
+
+    // ------------------------------------------------------------ renvoi pour correction
+
+    @Test
+    void adminCanReturnAValidatedSubmissionForCorrection() throws Exception {
+        Cookie prov = login("prov.sale", "prov2026");
+        Cookie admin = login("admin", "admin2026");
+        String q = "?periodeId=" + OCTOBRE + "&provinceId=" + SALE;
+        mvc.perform(with(put("/api/statistiques/lignes" + q), prov).contentType(MediaType.APPLICATION_JSON).content(saisieComplete()))
+                .andExpect(status().isOk());
+        // brouillon : rien à renvoyer
+        mvc.perform(with(post("/api/statistiques/renvoyer" + q), admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"motif\":\"Vérifier les chiffres\"}")).andExpect(status().isConflict());
+        mvc.perform(with(post("/api/statistiques/soumettre" + q), prov)).andExpect(status().isOk());
+        mvc.perform(with(post("/api/statistiques/valider" + q), admin)).andExpect(status().isOk());
+        assertThat(saisie(admin, SALE).get("statut").asText()).isEqualTo("VALIDE");
+
+        // validée : l'admin peut quand même la renvoyer, avec un motif
+        mvc.perform(with(post("/api/statistiques/renvoyer" + q), admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"motif\":\"ab\"}")).andExpect(status().isUnprocessableEntity());
+        JsonNode renvoyee = body(mvc.perform(with(post("/api/statistiques/renvoyer" + q), admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"motif\":\"Les féminins de Tabriquet sont à revoir\"}")).andExpect(status().isOk()).andReturn());
+        assertThat(renvoyee.get("statut").asText()).isEqualTo("A_CORRIGER");
+        assertThat(renvoyee.get("motifRenvoi").asText()).contains("Tabriquet");
+        // le provincial ne peut pas renvoyer ; il corrige et soumet de nouveau
+        mvc.perform(with(post("/api/statistiques/renvoyer" + q), prov).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"motif\":\"Je me renvoie la saisie\"}")).andExpect(status().isForbidden());
+        mvc.perform(with(put("/api/statistiques/lignes" + q), prov).contentType(MediaType.APPLICATION_JSON).content(saisieComplete()))
+                .andExpect(status().isOk());
+        mvc.perform(with(post("/api/statistiques/soumettre" + q), prov)).andExpect(status().isOk());
+        assertThat(saisie(admin, SALE).get("statut").asText()).isEqualTo("SOUMIS");
+
+        // période clôturée : il faut d'abord la rouvrir (possible alors que d'autres périodes sont ouvertes)
+        mvc.perform(with(post("/api/statistiques/valider" + q), admin)).andExpect(status().isOk());
+        mvc.perform(with(post("/api/periodes/" + OCTOBRE + "/cloturer"), admin)).andExpect(status().isOk());
+        mvc.perform(with(post("/api/statistiques/renvoyer" + q), admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"motif\":\"Correction après clôture\"}")).andExpect(status().isConflict());
+        mvc.perform(with(post("/api/periodes/" + OCTOBRE + "/rouvrir"), admin)).andExpect(status().isOk());
+        mvc.perform(with(post("/api/statistiques/renvoyer" + q), admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"motif\":\"Correction après clôture\"}")).andExpect(status().isOk());
+    }
+
+    // ------------------------------------------------------------ total des bénéficiaires
+
+    @Test
+    void literacyIsNoLongerEnteredAndTheStoredValueIsKept() throws Exception {
+        Cookie prov = login("prov.sale", "prov2026");
+        JsonNode vue = saisie(prov, SALE);
+        JsonNode valeurs = vue.get("lignes").get(0).get("valeurs");
+        assertThat(valeurs.has("alphabetisation")).isFalse();
+        assertThat(valeurs.fieldNames().next()).isEqualTo("masculins");
+        assertThat(valeurs.size()).isEqualTo(7);
+
+        mvc.perform(with(put("/api/statistiques/lignes?periodeId=" + OCTOBRE + "&provinceId=" + SALE), prov)
+                .contentType(MediaType.APPLICATION_JSON).content(saisieComplete())).andExpect(status().isOk());
+        // une ancienne valeur d'alphabétisation (migrée) n'est pas effacée par une nouvelle saisie
+        em.flush();
+        jdbc.update("UPDATE statistique SET alphabetisation = 42 WHERE periode_id = ? AND centre_activite_id = 2", OCTOBRE);
+        em.clear();   // la requête suivante relit la ligne en base, comme en production
+        mvc.perform(with(put("/api/statistiques/lignes?periodeId=" + OCTOBRE + "&provinceId=" + SALE), prov)
+                .contentType(MediaType.APPLICATION_JSON).content(saisieComplete())).andExpect(status().isOk());
+        em.flush();
+        assertThat(jdbc.queryForObject("SELECT alphabetisation FROM statistique WHERE periode_id = ? AND centre_activite_id = 2",
+                Integer.class, OCTOBRE)).isEqualTo(42);
+        // la soumission n'exige plus que 7 indicateurs
+        mvc.perform(with(post("/api/statistiques/soumettre?periodeId=" + OCTOBRE + "&provinceId=" + SALE), prov)).andExpect(status().isOk());
+    }
+
+    // ------------------------------------------------------------ extraction sur une plage de périodes
+
+    private org.apache.poi.ss.usermodel.Sheet feuille(MvcResult r) throws Exception {
+        return new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(r.getResponse().getContentAsByteArray())).getSheetAt(0);
+    }
+
+    @Test
+    void extractionOverAPeriodRangeInDetailAndCumulModes() throws Exception {
+        Cookie admin = login("admin", "admin2026");
+        Cookie prov = login("prov.sale", "prov2026");
+        // octobre : mêmes activités que septembre, avec +1 homme et +1 femme (de quoi vérifier un cumul sur deux mois)
+        jdbc.update("INSERT INTO statistique (centre_activite_id, periode_id, masculins, feminins, agents_titulaires, agents_vacataires,"
+                + " agents_volontaires, agents_associations, agents_autre_dep, etat_centre)"
+                + " SELECT centre_activite_id, ?, masculins + 1, feminins + 1, agents_titulaires, agents_vacataires, agents_volontaires,"
+                + " agents_associations, agents_autre_dep, etat_centre FROM statistique WHERE periode_id = 1", OCTOBRE);
+
+        // DETAIL : une ligne par centre, activité et mois (5 activités x 2 mois), avec le total calculé
+        MvcResult detail = mvc.perform(with(get("/api/statistiques/extraction.xlsx?du=1&au=" + OCTOBRE), admin))
+                .andExpect(status().isOk()).andReturn();
+        assertThat(detail.getResponse().getHeader("Content-Disposition")).contains("extraction-2026-09_2026-10-detail.xlsx");
+        org.apache.poi.ss.usermodel.Sheet d = feuille(detail);
+        assertThat(d.getRow(0).getCell(4).getStringCellValue()).isEqualTo("Mois");
+        assertThat(d.getRow(0).getCell(7).getStringCellValue()).isEqualTo("Total bénéficiaires");
+        assertThat(d.getLastRowNum()).isEqualTo(10);
+        for (int r = 1; r <= d.getLastRowNum(); r++) {
+            assertThat(d.getRow(r).getCell(7).getNumericCellValue())
+                    .isEqualTo(d.getRow(r).getCell(5).getNumericCellValue() + d.getRow(r).getCell(6).getNumericCellValue());
+        }
+
+        // CUMUL : une ligne par centre et activité, valeurs additionnées, nombre de mois saisis
+        MvcResult cumul = mvc.perform(with(get("/api/statistiques/extraction.xlsx?du=1&au=" + OCTOBRE + "&mode=CUMUL"), admin))
+                .andExpect(status().isOk()).andReturn();
+        org.apache.poi.ss.usermodel.Sheet c = feuille(cumul);
+        assertThat(c.getLastRowNum()).isEqualTo(5);
+        assertThat(c.getRow(0).getCell(3).getStringCellValue()).isEqualTo("Mois saisis");
+        boolean trouve = false;
+        for (int r = 1; r <= c.getLastRowNum(); r++) {
+            if (c.getRow(r).getCell(1).getStringCellValue().equals("Centre Tabriquet") && c.getRow(r).getCell(2).getStringCellValue().equals("Alphabétisation")) {
+                assertThat(c.getRow(r).getCell(3).getNumericCellValue()).isEqualTo(2);        // 2 mois
+                assertThat(c.getRow(r).getCell(4).getNumericCellValue()).isEqualTo(30 + 31);   // masculins : 30 + (30 + 1)
+                assertThat(c.getRow(r).getCell(5).getNumericCellValue()).isEqualTo(30 + 31);   // féminins
+                assertThat(c.getRow(r).getCell(6).getNumericCellValue()).isEqualTo(122);       // total
+                trouve = true;
+            }
+        }
+        assertThat(trouve).isTrue();
+
+        // une seule période : une seule colonne de mois ; plage sans statistiques : feuille vide
+        assertThat(feuille(mvc.perform(with(get("/api/statistiques/extraction.xlsx?du=1&au=1"), admin)).andExpect(status().isOk()).andReturn())
+                .getLastRowNum()).isEqualTo(5);
+        assertThat(feuille(mvc.perform(with(get("/api/statistiques/extraction.xlsx?du=" + OCTOBRE + "&au=" + OCTOBRE + "&provinceId=" + KENITRA), admin))
+                .andExpect(status().isOk()).andReturn()).getLastRowNum()).isEqualTo(0);   // Kénitra : rien de saisi en octobre, seulement l'en-tête
+
+        // périmètre : le provincial ne voit que sa province ; autre province refusée
+        assertThat(feuille(mvc.perform(with(get("/api/statistiques/extraction.xlsx?du=1&au=" + OCTOBRE), prov)).andExpect(status().isOk()).andReturn())
+                .getLastRowNum()).isEqualTo(10);
+        mvc.perform(with(get("/api/statistiques/extraction.xlsx?du=1&au=" + OCTOBRE + "&provinceId=" + KENITRA), prov)).andExpect(status().isForbidden());
+
+        // plage inversée, mode inconnu, période inconnue : refusés
+        mvc.perform(with(get("/api/statistiques/extraction.xlsx?du=" + OCTOBRE + "&au=1"), admin)).andExpect(status().isUnprocessableEntity());
+        mvc.perform(with(get("/api/statistiques/extraction.xlsx?du=1&au=" + OCTOBRE + "&mode=X"), admin)).andExpect(status().isUnprocessableEntity());
+        mvc.perform(with(get("/api/statistiques/extraction.xlsx?du=1&au=9999"), admin)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/statistiques/extraction.xlsx?du=1&au=" + OCTOBRE)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void extractionPdfListsTheMonthsAndTotals() throws Exception {
+        Cookie prov = login("prov.sale", "prov2026");
+        byte[] data = mvc.perform(with(get("/api/statistiques/extraction.pdf?du=1&au=" + OCTOBRE), prov))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        assertThat(new String(data, 0, 5, java.nio.charset.StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
+        com.lowagie.text.pdf.PdfReader reader = new com.lowagie.text.pdf.PdfReader(data);
+        String texte = new com.lowagie.text.pdf.parser.PdfTextExtractor(reader).getTextFromPage(1);
+        assertThat(texte).contains("Extraction").contains("Salé").contains("Septembre 2026 – Octobre 2026")
+                .contains("Détail par mois").contains("09/2026").contains("Total province");
+        byte[] cumul = mvc.perform(with(get("/api/statistiques/extraction.pdf?du=1&au=" + OCTOBRE + "&mode=CUMUL"), prov))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        String t2 = new com.lowagie.text.pdf.parser.PdfTextExtractor(new com.lowagie.text.pdf.PdfReader(cumul)).getTextFromPage(1);
+        assertThat(t2).contains("Cumul sur la plage").contains("Mois saisis");
+        mvc.perform(with(get("/api/statistiques/extraction.pdf?du=1&au=" + OCTOBRE + "&provinceId=" + KENITRA), prov)).andExpect(status().isForbidden());
     }
 }

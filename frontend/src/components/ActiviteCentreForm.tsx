@@ -2,9 +2,14 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { api, post, put } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
-import { GESTIONS, type ActiviteDto, type CatalogueItem, type CentreDetail, type Gestion, type Page, type PersonnelDto } from "@/lib/types";
+import { GESTIONS, type ActiviteDto, type CatalogueItem, type CentreDetail, type Gestion } from "@/lib/types";
+
+/** Agent proposé comme responsable : identifiant et nom seulement (la page Personnel est réservée à l'admin). */
+interface Responsable {
+  id: number;
+  nom: string;
+}
 
 interface Props {
   centreId: number;
@@ -25,8 +30,7 @@ const entierOuNull = (v: string): number | null | undefined => {
 /** Formulaire « Données relatives à l'activité dans le centre » (ajout et modification). */
 export function ActiviteCentreForm({ centreId, catalogue, deja, edition, onSaved, onCancel }: Props) {
   const { t, nom, erreur: messageErreur } = useI18n();
-  const { can } = useAuth();
-  const [agents, setAgents] = useState<PersonnelDto[]>([]);
+  const [agents, setAgents] = useState<Responsable[]>([]);
   const [activiteId, setActiviteId] = useState(edition ? String(edition.activiteId) : "");
   const [dateOuverture, setDateOuverture] = useState(edition?.dateOuverture ?? new Date().toISOString().slice(0, 10));
   const [responsableId, setResponsableId] = useState(edition?.responsableId ? String(edition.responsableId) : "");
@@ -40,16 +44,15 @@ export function ActiviteCentreForm({ centreId, catalogue, deja, edition, onSaved
   const [envoi, setEnvoi] = useState(false);
 
   useEffect(() => {
-    if (!can("PERSONNEL_LIRE")) return;
-    api<Page<PersonnelDto>>(`/api/personnel?centreId=${centreId}&actifSeulement=true&size=200`)
-      .then((p) => setAgents(p.content))
+    api<Responsable[]>(`/api/centres/${centreId}/responsables`)
+      .then(setAgents)
       .catch(() => setAgents([]));
-  }, [centreId, can]);
+  }, [centreId]);
 
   // Le responsable actuel reste affiché même s'il est devenu inactif.
   const options = agents.some((a) => a.id === edition?.responsableId) || !edition?.responsableId
     ? agents
-    : [...agents, { id: edition.responsableId, nom: edition.responsable ?? "", prenom: "" } as PersonnelDto];
+    : [...agents, { id: edition.responsableId, nom: edition.responsable ?? "" }];
 
   async function soumettre(e: FormEvent) {
     e.preventDefault();
@@ -104,7 +107,7 @@ export function ActiviteCentreForm({ centreId, catalogue, deja, edition, onSaved
         {ligne(t("act.responsable"), "fa-resp",
           <select id="fa-resp" className="select" value={responsableId} onChange={(e) => setResponsableId(e.target.value)}>
             <option value="">{t("act.aucunResponsable")}</option>
-            {options.map((a) => <option key={a.id} value={a.id}>{`${a.nom} ${a.prenom}`.trim()}</option>)}
+            {options.map((a) => <option key={a.id} value={a.id}>{a.nom}</option>)}
           </select>)}
         {ligne(t("act.capacite"), "fa-cap",
           <input id="fa-cap" className="input" type="number" min={1} step={1} max={99999} value={capacite} onChange={(e) => setCapacite(e.target.value)} dir="ltr" />)}
@@ -122,7 +125,7 @@ export function ActiviteCentreForm({ centreId, catalogue, deja, edition, onSaved
         {ligne(t("act.dateConvention"), "fa-conv",
           <input id="fa-conv" className="input" type="date" value={dateConvention} onChange={(e) => setDateConvention(e.target.value)} />)}
       </div>
-      {can("PERSONNEL_LIRE") && agents.length === 0 && <p className="muted" style={{ marginBottom: 0 }}>{t("act.aucunAgent")}</p>}
+      {agents.length === 0 && <p className="muted" style={{ marginBottom: 0 }}>{t("act.aucunAgent")}</p>}
       {erreur && <div className="banner bad" role="alert" style={{ marginTop: 12 }}>{erreur}</div>}
       <div className="actions" style={{ marginTop: 12 }}>
         <button className="btn primary" type="submit" disabled={envoi}>{edition ? t("act.enregistrer") : t("act.ajouter")}</button>

@@ -9,7 +9,6 @@ export const MOTIF_MIN = 5;
 export const CLES: CleValeur[] = [
   "masculins",
   "feminins",
-  "alphabetisation",
   "agentsTitulaires",
   "agentsVacataires",
   "agentsVolontaires",
@@ -72,13 +71,7 @@ export function verifier(saisi: Saisi, etat: EtatCentre, motif: string, exigerTo
     }
   }
 
-  const { masculins, feminins, alphabetisation } = nombres;
-  if (alphabetisation !== undefined && masculins !== undefined && feminins !== undefined) {
-    if (alphabetisation > masculins + feminins) {
-      champs.alphabetisation = t("regle.alphaCourt");
-      erreurs.push(t("regle.alphaLong", { alpha: alphabetisation, total: masculins + feminins }));
-    }
-  }
+  const { masculins, feminins } = nombres;
 
   let motifErreur: string | undefined;
   if (etat !== "ACTIF" && motif.trim().length < MOTIF_MIN) {
@@ -99,6 +92,14 @@ export function ecartNotable(actuel: number | null, precedent: number | null): b
   if (diff < 5) return false;
   const pct = precedent === 0 ? 100 : (100 * diff) / precedent;
   return pct >= 50;
+}
+
+/** Total des bénéficiaires affiché dans le tableau : masculins + féminins (vide tant que rien n'est saisi ou valide). */
+export function totalBeneficiaires(saisi: Pick<Saisi, "masculins" | "feminins">): number | null {
+  const m = parseEntier(saisi.masculins).valeur;
+  const f = parseEntier(saisi.feminins).valeur;
+  if (m === undefined && f === undefined) return null;
+  return (m ?? 0) + (f ?? 0);
 }
 
 export function versTexte(v: number | null): string {

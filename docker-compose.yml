@@ -32,7 +32,7 @@ services:
       APP_COOKIE_SECURE: ${APP_COOKIE_SECURE:-true}
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
     volumes:
-      # Données reprises de l'ancienne base (facultatif) : un fichier V6_1__donnees_initiales.sql est exécuté une seule fois
+      # Données reprises de l'ancienne base (facultatif) : un fichier V7_1__donnees_initiales.sql est exécuté une seule fois
       # par Flyway au premier démarrage. Le dossier n'est pas versionné (données personnelles).
       - ./donnees-initiales:/donnees-initiales:ro
     healthcheck:

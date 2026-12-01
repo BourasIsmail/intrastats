@@ -47,6 +47,10 @@ export function CentreEditor({ id }: { id: number }) {
   const [formActivite, setFormActivite] = useState<"ajout" | number | null>(null);
   const [cesser, setCesser] = useState<{ id: number; date: string; motif: string } | null>(null);
   const [erreurCess, setErreurCess] = useState<string | null>(null);
+  // fermeture / réouverture du centre
+  const [fermeture, setFermeture] = useState<{ date: string; motif: string } | null>(null);
+  const [reouverture, setReouverture] = useState(false);
+  const [erreurFermeture, setErreurFermeture] = useState<string | null>(null);
 
   function activiteEnregistree(c: CentreDetail) {
     setCentre(c);
@@ -68,6 +72,43 @@ export function CentreEditor({ id }: { id: number }) {
     }
   }
 
+  const ferme = !!centre?.dateFermeture;
+  const peutRouvrir = can("CENTRE_ROUVRIR");
+
+  async function fermerCentre() {
+    if (!fermeture) return;
+    if (fermeture.motif.trim().length < 5) return setErreurFermeture(t("centre.erreurMotifFermeture"));
+    setErreurFermeture(null);
+    try {
+      setCentre(await post<CentreDetail>(`/api/centres/${id}/fermer`, { date: fermeture.date || null, motif: fermeture.motif.trim() }));
+      setFermeture(null);
+      setMessage({ ton: "ok", texte: t("centre.msgFerme") });
+    } catch (err) {
+      setErreurFermeture(messageErreur(err));
+    }
+  }
+
+  async function rouvrirCentre() {
+    setErreurFermeture(null);
+    try {
+      setCentre(await post<CentreDetail>(`/api/centres/${id}/rouvrir`));
+      setReouverture(false);
+      setMessage({ ton: "ok", texte: t("centre.msgRouvert") });
+    } catch (err) {
+      setErreurFermeture(messageErreur(err));
+    }
+  }
+
+  async function rouvrirActivite(activiteId: number) {
+    setMessage(null);
+    try {
+      setCentre(await post<CentreDetail>(`/api/centres/${id}/activites/${activiteId}/rouvrir`));
+      setMessage({ ton: "ok", texte: t("centre.msgActiviteRouverte") });
+    } catch (err) {
+      setMessage({ ton: "bad", texte: messageErreur(err) });
+    }
+  }
+
   const deja = new Set(centre?.activites.map((a) => a.activiteId));
 
   return (
@@ -78,10 +119,27 @@ export function CentreEditor({ id }: { id: number }) {
           <h1 style={{ marginTop: 6 }}>{centre ? nom(centre.nomFr, centre.nomAr) : t("centre.defaut")}</h1>
           {centre && <div className="sub">{centre.code}</div>}
         </div>
-        {peutModifier && centre && (
-          <button className="btn primary" type="button" onClick={() => { setMessage(null); setModifier(true); }}>{t("centre.modifier")}</button>
+        {centre && (peutModifier || (ferme && peutRouvrir)) && (
+          <div className="actions">
+            {peutModifier && (
+              <button className="btn primary" type="button" onClick={() => { setMessage(null); setModifier(true); }}>{t("centre.modifier")}</button>
+            )}
+            {peutModifier && !ferme && (
+              <button className="btn danger" type="button"
+                      onClick={() => { setMessage(null); setErreurFermeture(null); setFermeture({ date: new Date().toISOString().slice(0, 10), motif: "" }); }}>{t("centre.fermer")}</button>
+            )}
+            {ferme && peutRouvrir && (
+              <button className="btn" type="button" onClick={() => { setMessage(null); setErreurFermeture(null); setReouverture(true); }}>{t("centre.rouvrir")}</button>
+            )}
+          </div>
         )}
       </div>
+
+      {centre?.dateFermeture && (
+        <div className="banner bad" role="status">
+          <strong>{t("centre.fermeBandeau", { date: centre.dateFermeture, motif: centre.motifFermeture ?? "" })}</strong>
+        </div>
+      )}
 
       {message && <div className={`banner ${message.ton}`} role="status" aria-live="polite">{message.texte}</div>}
 
@@ -155,7 +213,7 @@ export function CentreEditor({ id }: { id: number }) {
         <section className="card">
           <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap", marginBottom: 8 }}>
             <h2>{t("centre.activites")}</h2>
-            {peutModifier && formActivite === null && (
+            {peutModifier && !ferme && formActivite === null && (
               <button className="btn" type="button" onClick={() => { setMessage(null); setFormActivite("ajout"); }}>{t("centre.ajouterActivite")}</button>
             )}
           </div>
@@ -184,9 +242,12 @@ export function CentreEditor({ id }: { id: number }) {
                       {peutModifier && (
                         <button className="btn link" type="button" onClick={() => { setMessage(null); setFormActivite(a.id); }}>{t("action.modifier")}</button>
                       )}{" "}
-                      {peutModifier && !a.dateCessation && (
+                      {peutModifier && !ferme && !a.dateCessation && (
                         <button className="btn link" type="button"
                                 onClick={() => setCesser({ id: a.id, date: new Date().toISOString().slice(0, 10), motif: "" })}>{t("centre.cesser")}</button>
+                      )}
+                      {peutRouvrir && !ferme && a.dateCessation && (
+                        <button className="btn link" type="button" onClick={() => rouvrirActivite(a.id)}>{t("centre.rouvrirActivite")}</button>
                       )}
                     </td>
                   </tr>
@@ -210,6 +271,31 @@ export function CentreEditor({ id }: { id: number }) {
               </Modal>
             );
           })()}
+          {fermeture && (
+            <Modal titre={t("centre.fermetureTitre")} onClose={() => setFermeture(null)}>
+              <div className="field"><label htmlFor="dferm">{t("centre.dateFermeture")}</label>
+                <input id="dferm" className="input" type="date" value={fermeture.date} max={new Date().toISOString().slice(0, 10)}
+                       onChange={(e) => setFermeture({ ...fermeture, date: e.target.value })} /></div>
+              <div className="field"><label htmlFor="mferm">{t("centre.motifFermeture")}</label>
+                <input id="mferm" className="input" value={fermeture.motif} maxLength={255}
+                       onChange={(e) => setFermeture({ ...fermeture, motif: e.target.value })} /></div>
+              {erreurFermeture && <div className="banner bad" role="alert">{erreurFermeture}</div>}
+              <div className="actions">
+                <button className="btn danger" type="button" onClick={fermerCentre}>{t("centre.confirmerFermeture")}</button>
+                <button className="btn" type="button" onClick={() => setFermeture(null)}>{t("action.annuler")}</button>
+              </div>
+            </Modal>
+          )}
+          {reouverture && (
+            <Modal titre={t("centre.rouvrirTitre")} onClose={() => setReouverture(false)}>
+              <p style={{ margin: 0 }}>{t("centre.rouvrirTexte")}</p>
+              {erreurFermeture && <div className="banner bad" role="alert">{erreurFermeture}</div>}
+              <div className="actions">
+                <button className="btn primary" type="button" onClick={rouvrirCentre}>{t("centre.confirmerReouverture")}</button>
+                <button className="btn" type="button" onClick={() => setReouverture(false)}>{t("action.annuler")}</button>
+              </div>
+            </Modal>
+          )}
           {cesser && (
             <Modal titre={t("centre.cesser")} onClose={() => { setCesser(null); setErreurCess(null); }}>
               <div className="field"><label htmlFor="dcess">{t("centre.dateCessation")}</label>

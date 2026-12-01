@@ -50,7 +50,7 @@ public class ExportService {
             CellStyle head = wb.createCellStyle();
             head.setFont(bold);
 
-            String[] titres = {"Province", "Centre", "Activité", "Masculins", "Féminins", "Alphabétisation",
+            String[] titres = {"Province", "Centre", "Activité", "Masculins", "Féminins", "Total bénéficiaires",
                     "Agents titulaires", "Agents vacataires", "Agents volontaires", "Agents des associations",
                     "Agents autre département", "État du centre", "Motif / observation", "Statut de la saisie"};
             Row header = sheet.createRow(0);
@@ -67,10 +67,16 @@ public class ExportService {
                     row.createCell(0).setCellValue(s.provinceNom());
                     row.createCell(1).setCellValue(l.centreNom());
                     row.createCell(2).setCellValue(l.activiteNom());
+                    // Colonnes 3 à 10 : masculins, féminins, total calculé, puis les cinq catégories d'agents.
                     List<Integer> v = l.valeurs().asList();
-                    for (int i = 0; i < v.size(); i++) {
-                        if (v.get(i) != null) {
-                            row.createCell(3 + i).setCellValue(v.get(i));
+                    List<Integer> colonnes = new java.util.ArrayList<>();
+                    colonnes.add(v.get(0));
+                    colonnes.add(v.get(1));
+                    colonnes.add(l.valeurs().totalBeneficiaires());
+                    colonnes.addAll(v.subList(2, v.size()));
+                    for (int i = 0; i < colonnes.size(); i++) {
+                        if (colonnes.get(i) != null) {
+                            row.createCell(3 + i).setCellValue(colonnes.get(i));
                         }
                     }
                     row.createCell(11).setCellValue(EtatCentre.valueOf(l.etat()).libelle());

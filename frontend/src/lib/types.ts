@@ -46,11 +46,10 @@ export interface Province {
   regionId: number;
 }
 
-/** Les huit indicateurs d'une activité de centre. null = pas encore saisi. */
+/** Les sept indicateurs saisis d'une activité de centre (le total des bénéficiaires est calculé). null = pas encore saisi. */
 export interface Valeurs {
   masculins: number | null;
   feminins: number | null;
-  alphabetisation: number | null;
   agentsTitulaires: number | null;
   agentsVacataires: number | null;
   agentsVolontaires: number | null;
@@ -129,6 +128,7 @@ export interface CentreSummary {
   provinceNom: string;
   type: string | null;
   nbActivites: number;
+  ferme: boolean;
 }
 
 export interface Page<T> {
@@ -253,6 +253,8 @@ export interface CentreDetail {
   dateConstruction: string | null;
   telephone: string | null;
   responsable: string | null;
+  dateFermeture: string | null;
+  motifFermeture: string | null;
   foncier: FoncierDto | null;
   equipement: EquipementDto | null;
   activites: ActiviteDto[];

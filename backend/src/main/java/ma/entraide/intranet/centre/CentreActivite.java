@@ -49,6 +49,10 @@ public class CentreActivite {
 
     private String partenaire;
 
+    /** Vraie si l'activité a été cessée par la fermeture du centre (et sera rouverte avec lui). */
+    @Column(name = "fermee_avec_centre")
+    private boolean fermeeAvecCentre;
+
     @Column(name = "responsable_id")
     private Long responsableId;
 

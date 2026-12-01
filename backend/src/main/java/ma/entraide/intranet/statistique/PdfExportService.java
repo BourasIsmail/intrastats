@@ -50,10 +50,12 @@ public class PdfExportService {
 
     private final SaisieService saisies;
     private final ScopeService scope;
+    private final ExtractionService extraction;
 
-    public PdfExportService(SaisieService saisies, ScopeService scope) {
+    public PdfExportService(SaisieService saisies, ScopeService scope, ExtractionService extraction) {
         this.saisies = saisies;
         this.scope = scope;
+        this.extraction = extraction;
     }
 
     @Transactional(readOnly = true)
@@ -120,7 +122,7 @@ public class PdfExportService {
         en(t, "Agents des partenaires", 1, 2);
         en(t, "État du centre", 2, 1);
         en(t, "Motif / Observation", 2, 1);
-        for (String c : new String[]{"Masculins", "Féminins", "Alphabé-tisation", "Agents titulaires",
+        for (String c : new String[]{"Masculins", "Féminins", "Total bénéficiaires", "Agents titulaires",
                 "Agents vacataires", "Agents volontaires", "Agents associations", "Agents autre dép."}) {
             en(t, c, 1, 1);
         }
@@ -136,10 +138,16 @@ public class PdfExportService {
                 dernierCentre = l.centreId();
             }
             t.addCell(cellule(l.activiteNom(), Element.ALIGN_LEFT, false));
+            // masculins, féminins, total calculé, puis les cinq catégories d'agents
             List<Integer> v = l.valeurs().asList();
-            for (int i = 0; i < v.size(); i++) {
-                totaux[i] += v.get(i) == null ? 0 : v.get(i);
-                t.addCell(cellule(v.get(i) == null ? "" : String.valueOf(v.get(i)), Element.ALIGN_CENTER, false));
+            List<Integer> colonnes = new java.util.ArrayList<>();
+            colonnes.add(v.get(0));
+            colonnes.add(v.get(1));
+            colonnes.add(l.valeurs().totalBeneficiaires());
+            colonnes.addAll(v.subList(2, v.size()));
+            for (int i = 0; i < colonnes.size(); i++) {
+                totaux[i] += colonnes.get(i) == null ? 0 : colonnes.get(i);
+                t.addCell(cellule(colonnes.get(i) == null ? "" : String.valueOf(colonnes.get(i)), Element.ALIGN_CENTER, i == 2));
             }
             t.addCell(cellule(EtatCentre.valueOf(l.etat()).libelle(), Element.ALIGN_CENTER, false));
             t.addCell(cellule(l.motif() == null ? "" : l.motif(), Element.ALIGN_LEFT, false));
@@ -168,17 +176,144 @@ public class PdfExportService {
     }
 
 
+    // ------------------------------------------------------------------ extraction sur une plage de périodes
+
+    /** PDF d'une extraction (détail par mois ou cumul) : une section par province, limitée à {@link ExtractionService#MAX_LIGNES_PDF} lignes. */
+    @Transactional(readOnly = true)
+    public byte[] extraction(ExtractionService.Critere c) {
+        long n = extraction.compter(c);
+        if (n > ExtractionService.MAX_LIGNES_PDF) {
+            throw BusinessException.invalid("Extraction trop volumineuse pour un PDF (" + n + " lignes)",
+                    List.of("choisissez le format Excel, une plage plus courte, une région ou une province, ou le mode cumul"));
+        }
+        Map<String, List<ExtractionService.Ligne>> parProvince = new LinkedHashMap<>();
+        extraction.lire(c, l -> parProvince.computeIfAbsent(l.province(), k -> new java.util.ArrayList<>()).add(l));
+        boolean detail = c.mode() == ExtractionService.Mode.DETAIL;
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        Document doc = new Document(PageSize.A4.rotate(), 28, 28, 40, 40);
+        try {
+            PdfWriter writer = PdfWriter.getInstance(doc, out);
+            writer.setPageEvent(new Pied("Extraction " + c.libellePlage(), LocalDateTime.now().format(DATE)));
+            doc.addTitle("Extraction " + c.libellePlage());
+            doc.addCreator("Entraide Intranet");
+            doc.open();
+            Font titre = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 15);
+            Font sous = FontFactory.getFont(FontFactory.HELVETICA, 9, GRIS_TEXTE);
+            if (parProvince.isEmpty()) {
+                doc.add(new Paragraph("Extraction · " + c.libellePlage(), titre));
+                doc.add(new Paragraph("Aucune statistique saisie sur cette plage pour ce périmètre.", sous));
+            }
+            boolean premiere = true;
+            for (Map.Entry<String, List<ExtractionService.Ligne>> e : parProvince.entrySet()) {
+                if (!premiere) {
+                    doc.newPage();
+                }
+                premiere = false;
+                doc.add(new Paragraph("Extraction · " + e.getKey(), titre));
+                Paragraph p = new Paragraph(c.libellePlage() + " · " + (detail ? "Détail par mois"
+                        : "Cumul sur la plage (somme des valeurs mensuelles)"), sous);
+                p.setSpacingAfter(10);
+                doc.add(p);
+                doc.add(tableExtraction(e.getValue(), detail));
+            }
+        } catch (DocumentException ex) {
+            throw new BusinessException(HttpStatus.INTERNAL_SERVER_ERROR, "Export PDF impossible");
+        } finally {
+            if (doc.isOpen()) {
+                doc.close();
+            }
+        }
+        return out.toByteArray();
+    }
+
+    private PdfPTable tableExtraction(List<ExtractionService.Ligne> lignes, boolean detail) throws DocumentException {
+        PdfPTable t = detail
+                ? new PdfPTable(new float[]{15, 18, 8, 6, 6, 7, 6.5f, 6.5f, 6.5f, 7, 7, 10.5f})
+                : new PdfPTable(new float[]{18, 22, 7, 7, 7, 8, 7, 7, 7, 8, 8});
+        t.setWidthPercentage(100);
+        t.setHeaderRows(1);
+        t.setSplitLate(false);
+        en(t, "Centre", 1, 1);
+        en(t, "Activité", 1, 1);
+        en(t, detail ? "Période" : "Mois saisis", 1, 1);
+        for (String h : new String[]{"Masculins", "Féminins", "Total bénéficiaires", "Agents titulaires", "Agents vacataires",
+                "Agents volontaires", "Agents associations", "Agents autre dép."}) {
+            en(t, h, 1, 1);
+        }
+        if (detail) {
+            en(t, "État du centre", 1, 1);
+        }
+        int i = 0;
+        while (i < lignes.size()) {
+            long centreId = lignes.get(i).centreId();
+            int j = i;
+            while (j < lignes.size() && lignes.get(j).centreId() == centreId) {
+                j++;
+            }
+            for (int k = i; k < j; k++) {
+                ExtractionService.Ligne l = lignes.get(k);
+                if (k == i) {
+                    t.addCell(celluleCentre(l.centre(), l.centreAr(), j - i));
+                }
+                t.addCell(cellule(l.activite(), Element.ALIGN_LEFT, false));
+                t.addCell(cellule(detail ? String.format("%02d/%d", l.mois(), l.annee()) : String.valueOf(l.nbMois()),
+                        Element.ALIGN_CENTER, false));
+                Long[] valeurs = {l.masculins(), l.feminins(), l.total(), l.titulaires(), l.vacataires(), l.volontaires(),
+                        l.associations(), l.autreDep()};
+                for (int v = 0; v < valeurs.length; v++) {
+                    t.addCell(cellule(valeurs[v] == null ? "" : String.valueOf(valeurs[v]), Element.ALIGN_CENTER, v == 2));
+                }
+                if (detail) {
+                    t.addCell(cellule(EtatCentre.valueOf(l.etat()).libelle(), Element.ALIGN_CENTER, false));
+                }
+            }
+            i = j;
+        }
+        PdfPCell total = cellule("Total province", Element.ALIGN_LEFT, true);
+        total.setColspan(3);
+        total.setBackgroundColor(GRIS_CLAIR);
+        t.addCell(total);
+        // Totaux de la province : masculins, féminins, total, puis les cinq catégories d'agents.
+        long[] colonnes = new long[8];
+        for (ExtractionService.Ligne l : lignes) {
+            colonnes[0] += l.masculins() == null ? 0 : l.masculins();
+            colonnes[1] += l.feminins() == null ? 0 : l.feminins();
+            colonnes[2] += l.total() == null ? 0 : l.total();
+            colonnes[3] += l.titulaires() == null ? 0 : l.titulaires();
+            colonnes[4] += l.vacataires() == null ? 0 : l.vacataires();
+            colonnes[5] += l.volontaires() == null ? 0 : l.volontaires();
+            colonnes[6] += l.associations() == null ? 0 : l.associations();
+            colonnes[7] += l.autreDep() == null ? 0 : l.autreDep();
+        }
+        for (long x : colonnes) {
+            PdfPCell c = cellule(String.format("%,d", x).replace(',', ' '), Element.ALIGN_CENTER, true);
+            c.setBackgroundColor(GRIS_CLAIR);
+            t.addCell(c);
+        }
+        if (detail) {
+            PdfPCell vide = cellule("", Element.ALIGN_LEFT, false);
+            vide.setBackgroundColor(GRIS_CLAIR);
+            t.addCell(vide);
+        }
+        return t;
+    }
+
     /** Cellule du centre : nom français, puis nom arabe (police embarquée, écriture de droite à gauche). */
     private PdfPCell celluleCentre(Ligne l, int lignes) throws DocumentException {
+        return celluleCentre(l.centreNom(), l.centreNomAr(), lignes);
+    }
+
+    private PdfPCell celluleCentre(String nom, String nomAr, int lignes) throws DocumentException {
         PdfPCell centre = new PdfPCell();
         centre.setRowspan(lignes);
         centre.setBackgroundColor(GRIS_CLAIR);
         centre.setPadding(4);
         centre.setBorderColor(BORDURE);
         centre.setBorderWidth(0.5f);
-        centre.addElement(new Paragraph(l.centreNom(), FontFactory.getFont(FontFactory.HELVETICA_BOLD, 7.5f)));
-        if (l.centreNomAr() != null && !l.centreNomAr().isBlank()) {
-            PdfPCell ar = new PdfPCell(new Phrase(l.centreNomAr(), new Font(policeArabe(), 8)));
+        centre.addElement(new Paragraph(nom, FontFactory.getFont(FontFactory.HELVETICA_BOLD, 7.5f)));
+        if (nomAr != null && !nomAr.isBlank()) {
+            PdfPCell ar = new PdfPCell(new Phrase(nomAr, new Font(policeArabe(), 8)));
             ar.setBorder(Rectangle.NO_BORDER);
             ar.setPaddingLeft(0);
             ar.setPaddingRight(0);
