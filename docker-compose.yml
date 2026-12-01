@@ -2,10 +2,18 @@
 # Pour une base MySQL dans Docker (essais, développement), utiliser docker-compose.local.yml.
 name: entraide
 
+# Rotation des journaux Docker : 5 fichiers de 10 Mo par service.
+x-journaux: &journaux
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   api:
     build: ./backend
     restart: unless-stopped
+    logging: *journaux
     environment:
       DB_URL: ${DB_URL:?Définissez DB_URL dans .env (voir .env.example)}
       DB_USER: ${DB_USER:?Définissez DB_USER dans .env}
@@ -27,16 +35,24 @@ services:
       args:
         API_URL: http://api:8080
     restart: unless-stopped
+    logging: *journaux
     depends_on:
       - api
 
   proxy:
     image: nginx:1.27-alpine
     restart: unless-stopped
+    logging: *journaux
     depends_on:
       - api
       - web
     ports:
-      - "${HTTP_PORT:-8080}:80"
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
     volumes:
-      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      # NGINX_MODE=https (défaut) : Nginx termine le HTTPS avec certs/fullchain.pem et certs/privkey.pem.
+      # NGINX_MODE=http : HTTP seul, quand le HTTPS est assuré en amont.
+      - ./nginx/${NGINX_MODE:-https}.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/locations.inc:/etc/nginx/entraide-locations.inc:ro
+      - ./nginx/proxy.inc:/etc/nginx/entraide-proxy.inc:ro
+      - ./certs:/etc/nginx/certs:ro

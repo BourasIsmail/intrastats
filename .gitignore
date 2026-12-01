@@ -9,3 +9,7 @@
 
 # Données personnelles reprises de l'ancienne base (embarquées dans l'application au build) : ne jamais les publier
 /backend/src/main/resources/db/donnees/V*.sql
+
+# Clés et certificats HTTPS : ne jamais versionner
+/certs/*
+!/certs/LISEZMOI.md

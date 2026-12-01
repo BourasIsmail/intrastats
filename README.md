@@ -24,7 +24,9 @@ Gardez `useUnicode=true&characterEncoding=utf8` : sans eux l'arabe peut être ab
 
 Pour une base MySQL dans Docker (essais, développement) : `docker compose -f docker-compose.local.yml up --build -d`.
 
-L'application est servie sur http://localhost:8080 (port réglable avec `HTTP_PORT`).
+En production, l'application est servie en HTTPS sur https://statistiques.entraide.ma (API sous `/api/`) : voir [docs/deploiement.md](docs/deploiement.md).
+Pour un essai sans certificat, mettez `NGINX_MODE=http` et `HTTP_PORT=8080` dans `.env` (http://localhost:8080) ;
+la variante locale `docker-compose.local.yml` sert toujours en HTTP sur le port 8080.
 
 Pour essayer avec des données d'exemple (jamais en production), mettez `SPRING_PROFILES_ACTIVE=dev` dans `.env` :
 
@@ -162,7 +164,7 @@ cookie et lu côté serveur, donc la page arrive déjà dans le bon sens (droite
 - Indicateurs de pauvreté des régions, provinces et communes (module `territoire_indicateur`), mis de côté à votre demande.
 - Gestion des droits fins depuis l'interface (aujourd'hui dans les tables `droit` et `role_droit`).
 - Messages d'erreur du serveur et exports PDF / Excel en arabe.
-- TLS : à terminer devant Nginx (ou un reverse proxy d'entreprise), puis `APP_COOKIE_SECURE=true`.
+- TLS : Nginx le gère (certificats dans `certs/`) ; si un autre équipement le termine, utiliser `NGINX_MODE=http`. Voir `docs/deploiement.md`.
 - Premier `docker compose up` sur une machine avec Docker : les images n'ont pas pu être construites dans l'environnement de développement
   (les migrations, elles, ont été validées sur MySQL 8.0).
 
