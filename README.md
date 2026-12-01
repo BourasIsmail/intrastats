@@ -10,12 +10,19 @@ Cette version remplace l'ancienne application (PHP/MySQL) avec un modèle de don
 | Base de données | MySQL 8.4 |
 | Déploiement | Docker + Docker Compose, Nginx en reverse proxy |
 
-## Démarrage rapide (Docker)
+## Démarrage rapide (Docker, base MySQL externe)
 
 ```bash
-cp .env.example .env        # puis éditez les mots de passe et APP_JWT_SECRET
-docker compose up --build
+cp .env.example .env        # puis renseignez DB_URL, DB_USER, DB_PASSWORD et APP_JWT_SECRET
+docker compose up --build -d
 ```
+
+L'application se connecte à la base MySQL **externe** décrite dans `.env` (le fichier `.env` n'est jamais versionné : c'est là,
+et nulle part ailleurs, que se trouvent l'adresse et le mot de passe de la base). Exemple de `DB_URL` :
+`jdbc:mysql://HOTE:3306/entraide_intra_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true`.
+Gardez `useUnicode=true&characterEncoding=utf8` : sans eux l'arabe peut être abîmé.
+
+Pour une base MySQL dans Docker (essais, développement) : `docker compose -f docker-compose.local.yml up --build -d`.
 
 L'application est servie sur http://localhost:8080 (port réglable avec `HTTP_PORT`).
 
@@ -48,17 +55,25 @@ npm test             # règles de validation
 
 ## Reprendre les données de l'ancienne base au premier démarrage
 
-Un fichier `donnees-initiales/V7_1__donnees_initiales.sql` (centres, activités, personnel, comptes) est exécuté **une seule fois** par Flyway au premier démarrage, juste après la création des tables. Sans ce fichier, l'application démarre avec une base vide. **Le profil `dev` ignore ce fichier** (il charge à la place les données d'exemple) : laissez `SPRING_PROFILES_ACTIVE=` vide dans `.env`.
+Les données migrées sont embarquées dans l'application comme des migrations Flyway, dans le dossier `backend/src/main/resources/db/donnees/` :
+
+- `V7_1__donnees_initiales.sql` : centres, activités, personnel, comptes ;
+- `V7_2__statistiques_initiales.sql` : périodes et 627 772 lignes de statistiques depuis 2012 (environ 50 Mo).
+
+Au **premier démarrage sur une base vide**, Flyway crée les tables (`V1` à `V7`) puis exécute ces deux fichiers, une seule fois ; ils s'arrêtent
+là aux démarrages suivants. Le premier démarrage dure de quelques dizaines de secondes à quelques minutes selon le réseau vers la base.
 
 ```bash
-docker compose down -v          # base vide (attention : efface la base actuelle)
-# copier le fichier dans le dossier donnees-initiales/
-docker compose up --build
+# copier les deux fichiers dans backend/src/main/resources/db/donnees/ , puis :
+docker compose up --build -d
 ```
 
-Un second fichier facultatif, `V7_2__statistiques_initiales.sql` (périodes et 627 772 lignes de statistiques depuis 2012, environ 50 Mo), se charge de la même façon, juste après le premier : le démarrage prend alors une quarantaine de secondes de plus.
-
-Les fichiers se génèrent avec `migration/importer.sh` puis `migration/exporter_donnees.sh` (voir `migration/README.md`). Le dossier `donnees-initiales/` n'est **pas versionné** (données personnelles : CIN, adresses, mots de passe chiffrés) : ne le publiez jamais.
+- Ces fichiers contiennent des données personnelles (CIN, adresses) et des mots de passe chiffrés : ils sont **exclus de Git** (`.gitignore`) et
+  restent donc sur la machine où l'on construit l'image. Ils sont **dans l'image** construite : ne publiez pas cette image.
+- Sans ces fichiers, l'application démarre avec une base vide (schéma seulement).
+- La base doit être **vide** au premier démarrage (ou ne pas exister : `createDatabaseIfNotExist=true`). Pour tout recharger : supprimer la base, reconstruire, relancer.
+- `beforeMigrate.sql` (versionné) force le jeu de caractères utf8mb4 de la base avant la création des tables, même si le serveur MySQL est en latin1.
+- Les fichiers se génèrent avec `migration/importer.sh` puis `migration/exporter_donnees.sh` (voir `migration/README.md`).
 
 ## Rôles et droits
 

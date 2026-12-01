@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Importe les exports de l'ancienne base (fichiers .sql) puis lance la migration.
 # À exécuter DANS le conteneur MySQL (voir migration/README.md) :
-#   docker compose exec db bash /migration/importer.sh [dossier_des_exports] [options de migrate.sh]
+#   docker compose -f docker-compose.local.yml exec db bash /migration/importer.sh [dossier_des_exports] [options de migrate.sh]
 #
 # Variables : MYSQL_ROOT_PASSWORD (déjà définie dans le conteneur db), OLD_DB (défaut entraide_old), NEW_DB (défaut entraide).
 set -euo pipefail

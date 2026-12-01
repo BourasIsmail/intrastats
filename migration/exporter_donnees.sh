@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Exporte les données de la base migrée (nouveau schéma) dans un fichier SQL que l'application charge automatiquement
-# au premier démarrage (voir donnees-initiales/LISEZMOI.md). Les périodes, statistiques et le journal ne sont pas exportés.
+# au premier démarrage (voir backend/src/main/resources/db/donnees/LISEZMOI.md). Les périodes, statistiques et le journal ne sont pas exportés.
 #
 # À exécuter dans le conteneur MySQL, après importer.sh :
-#   docker compose exec db bash /migration/exporter_donnees.sh [base] [fichier]
+#   docker compose -f docker-compose.local.yml exec db bash /migration/exporter_donnees.sh [base] [fichier]
 # Avec --statistiques en 3e argument : exporte à la place les périodes, saisies et statistiques (V<N>_2__statistiques_initiales.sql,
 # à placer à côté du premier ; il suppose que V<N>_1 a été chargé avant).
 #

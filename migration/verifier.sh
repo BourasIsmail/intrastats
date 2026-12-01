@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Vérifie que les données sont bien dans la base de l'application (après migration ou chargement des données initiales).
-#   docker compose exec db bash /migration/verifier.sh [base]
+#   docker compose -f docker-compose.local.yml exec db bash /migration/verifier.sh [base]
 # Les « attendus » correspondent aux exports fournis lors de l'essai ; avec d'autres exports, seuls les contrôles de cohérence comptent.
 set -uo pipefail
 DB="${1:-${NEW_DB:-entraide}}"

@@ -5,13 +5,15 @@ Scripts SQL qui reprennent l'ancienne base (`locaux`, `centres`, `regions_nv`, `
 
 ## Avec Docker (Windows, PowerShell) : importer vos exports et migrer
 
+Ces scripts tournent dans le conteneur MySQL de `docker-compose.local.yml` (base locale jetable, servant seulement à préparer les fichiers de données) : lancez d'abord `docker compose -f docker-compose.local.yml up --build -d`.
+
 Mettez les exports `.sql` (provinces, regions_nv, delegations, structures, communes, users, locaux, centres, activites, activite_centre, personnel) dans un dossier, puis, depuis la racine du projet :
 
 ```powershell
-docker compose exec db rm -rf /dumps /migration
-docker compose cp C:\Users\hp\Desktop\dumps db:/dumps
-docker compose cp migration db:/migration
-docker compose exec db bash /migration/importer.sh
+docker compose -f docker-compose.local.yml exec db rm -rf /dumps /migration
+docker compose -f docker-compose.local.yml cp C:\Users\hp\Desktop\dumps db:/dumps
+docker compose -f docker-compose.local.yml cp migration db:/migration
+docker compose -f docker-compose.local.yml exec db bash /migration/importer.sh
 ```
 
 `importer.sh` recrée la base temporaire `entraide_old`, y charge les fichiers, vérifie que les 11 tables sont présentes (sinon il s'arrête en les nommant), puis lance `migrate.sh --reset` sur la base `entraide`. Ajoutez `--avec-statistiques` à la fin de la dernière commande pour reprendre aussi périodes et statistiques.
@@ -21,8 +23,8 @@ docker compose exec db bash /migration/importer.sh
 Après `importer.sh` (base `entraide` migrée), exportez-la en un fichier SQL que l'application chargera toute seule sur une base vide :
 
 ```powershell
-docker compose exec db bash /migration/exporter_donnees.sh entraide
-docker compose cp db:/tmp/V7_1__donnees_initiales.sql donnees-initiales/
+docker compose -f docker-compose.local.yml exec db bash /migration/exporter_donnees.sh entraide
+docker compose -f docker-compose.local.yml cp db:/tmp/V7_1__donnees_initiales.sql backend/src/main/resources/db/donnees/
 ```
 
 Puis `docker compose down -v` et `docker compose up --build` : Flyway exécute le fichier une seule fois (version 7.1).
@@ -30,9 +32,9 @@ Puis `docker compose down -v` et `docker compose up --build` : Flyway exécute l
 **Avec l'historique des statistiques** : mettez aussi `periodicites.sql` et `statistiques.sql` dans le dossier d'exports, lancez `importer.sh` avec `--avec-statistiques` (il vérifie la présence de ces deux tables), puis exportez le second fichier :
 
 ```powershell
-docker compose exec db bash /migration/importer.sh /dumps --avec-statistiques
-docker compose exec db bash /migration/exporter_donnees.sh entraide /tmp/V7_2__statistiques_initiales.sql --statistiques
-docker compose cp db:/tmp/V7_2__statistiques_initiales.sql donnees-initiales/
+docker compose -f docker-compose.local.yml exec db bash /migration/importer.sh /dumps --avec-statistiques
+docker compose -f docker-compose.local.yml exec db bash /migration/exporter_donnees.sh entraide /tmp/V7_2__statistiques_initiales.sql --statistiques
+docker compose -f docker-compose.local.yml cp db:/tmp/V7_2__statistiques_initiales.sql backend/src/main/resources/db/donnees/
 ```
 
 Sur l'export examiné : 165 périodes (164 clôturées, septembre 2026 ouverte), 627 772 statistiques migrées, 15 586 lignes écartées car leur centre ou leur activité n'est pas migré, et les totaux de bénéficiaires de chacune des 148 périodes sont identiques entre l'ancienne et la nouvelle base. Le fichier contient des données personnelles : il est exclu de Git.
@@ -40,9 +42,9 @@ Sur l'export examiné : 165 périodes (164 clôturées, septembre 2026 ouverte),
 ### Vérifier que les données sont bien migrées
 
 ```powershell
-docker compose exec db rm -rf /migration
-docker compose cp migration db:/migration
-docker compose exec db bash /migration/verifier.sh
+docker compose -f docker-compose.local.yml exec db rm -rf /migration
+docker compose -f docker-compose.local.yml cp migration db:/migration
+docker compose -f docker-compose.local.yml exec db bash /migration/verifier.sh
 ```
 
 Le script compte les lignes de chaque table (avec les valeurs attendues pour les exports fournis), contrôle la cohérence (provinces sans région, centres sans province, comptes sans périmètre...), affiche la répartition par rôle et par région, et l'historique Flyway. Il se termine par « Tout est conforme » ou liste les écarts.

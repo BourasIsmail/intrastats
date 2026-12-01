@@ -1,46 +1,25 @@
+# Application connectée à une base MySQL EXTERNE (paramètres dans .env : DB_URL, DB_USER, DB_PASSWORD).
+# Pour une base MySQL dans Docker (essais, développement), utiliser docker-compose.local.yml.
 name: entraide
 
 services:
-  db:
-    image: mysql:8.4
-    restart: unless-stopped
-    environment:
-      MYSQL_DATABASE: entraide
-      MYSQL_USER: entraide
-      MYSQL_PASSWORD: ${DB_PASSWORD:?Définissez DB_PASSWORD dans .env}
-      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Définissez DB_ROOT_PASSWORD dans .env}
-    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
-    volumes:
-      - db-data:/var/lib/mysql
-    healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
-      interval: 10s
-      timeout: 5s
-      retries: 12
-
   api:
     build: ./backend
     restart: unless-stopped
-    depends_on:
-      db:
-        condition: service_healthy
     environment:
-      DB_URL: jdbc:mysql://db:3306/entraide?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC
-      DB_USER: entraide
-      DB_PASSWORD: ${DB_PASSWORD}
+      DB_URL: ${DB_URL:?Définissez DB_URL dans .env (voir .env.example)}
+      DB_USER: ${DB_USER:?Définissez DB_USER dans .env}
+      DB_PASSWORD: ${DB_PASSWORD:?Définissez DB_PASSWORD dans .env}
       APP_JWT_SECRET: ${APP_JWT_SECRET:?Définissez APP_JWT_SECRET (32 caractères minimum) dans .env}
       APP_COOKIE_SECURE: ${APP_COOKIE_SECURE:-true}
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
-    volumes:
-      # Données reprises de l'ancienne base (facultatif) : un fichier V7_1__donnees_initiales.sql est exécuté une seule fois
-      # par Flyway au premier démarrage. Le dossier n'est pas versionné (données personnelles).
-      - ./donnees-initiales:/donnees-initiales:ro
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/localhost/8080'"]
       interval: 15s
       timeout: 5s
-      retries: 10
-      start_period: 40s
+      retries: 20
+      # Le premier démarrage charge les données initiales dans la base (jusqu'à plusieurs minutes sur un réseau lent).
+      start_period: 300s
 
   web:
     build:
@@ -61,6 +40,3 @@ services:
       - "${HTTP_PORT:-8080}:80"
     volumes:
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
-
-volumes:
-  db-data:

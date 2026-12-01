@@ -22,8 +22,8 @@ spring:
           time_zone: UTC
   flyway:
     enabled: true
-    # Le dossier des données initiales est facultatif : absent, Flyway l'ignore (avertissement seulement).
-    locations: classpath:db/migration,filesystem:${APP_DONNEES_INITIALES_DIR:/donnees-initiales}
+    # db/donnees : données reprises de l'ancienne base (V7_1, V7_2), non versionnées ; vide = base vide.
+    locations: classpath:db/migration,classpath:db/donnees
     baseline-on-migrate: false
   jackson:
     default-property-inclusion: always

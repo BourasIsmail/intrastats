@@ -7,6 +7,5 @@
 *.iml
 *.tsbuildinfo
 
-# Données personnelles reprises de l'ancienne base : ne jamais les publier
-/donnees-initiales/*
-!/donnees-initiales/LISEZMOI.md
+# Données personnelles reprises de l'ancienne base (embarquées dans l'application au build) : ne jamais les publier
+/backend/src/main/resources/db/donnees/V*.sql
