@@ -177,14 +177,7 @@ fieldset.plain { border: 0; margin: 0; padding: 0; min-width: 0; display: conten
 .input[dir="rtl"] { font-size: 16px; }
 
 /* ---------- langue ---------- */
-.lang-switch { display: inline-flex; border: 1px solid #5b86ad; border-radius: 8px; overflow: hidden; align-self: flex-start; }
-.lang-switch button { background: transparent; border: 0; color: #c9d6e3; min-height: 36px; padding: 0 12px; cursor: pointer; font-weight: 600; }
-.lang-switch button[aria-pressed="true"] { background: var(--navy-3); color: #fff; }
-.lang-switch.clair { border-color: var(--field); }
-.lang-switch.clair button { color: var(--ink); }
-.lang-switch.clair button[aria-pressed="true"] { background: var(--blue); color: #fff; }
 .login-form-side { flex-direction: column; gap: 16px; }
-.login-lang { align-self: center; }
 [dir="rtl"] .sidebar { text-align: start; }
 [dir="rtl"] select.select, [dir="rtl"] select.cell { background-position: left 8px center; }
 .ltr { direction: ltr; unicode-bidi: isolate; }
@@ -212,3 +205,13 @@ body:has(dialog.modal[open]) { overflow: hidden; }
 .infos dd { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
 
 table.saisie td.total { font-weight: 700; background: var(--soft); text-align: center; vertical-align: middle; min-width: 64px; }
+
+/* Tableau de bord : tri sur plusieurs colonnes et restitution par catégorie d'activité */
+.tri-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 8px 16px; margin-bottom: 12px; }
+.tri-ligne { align-items: flex-end; gap: 8px; }
+.tri-ligne .field { flex: 1; }
+table.resto td.resto-ligne { padding-inline-start: 32px; }
+table.resto tr.resto-groupe td { background: #84bdf5; color: #0b2a47; font-weight: 700; }
+table.resto tr.resto-total td { background: #0b84a8; color: #fff; font-weight: 700; border-bottom: 0; }
+table.resto tbody tr:not(.resto-groupe):not(.resto-total):nth-child(even) td { background: #eef5fa; }
+table.data th.num { text-align: end; }

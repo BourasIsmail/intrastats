@@ -5,6 +5,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import ma.entraide.intranet.security.CurrentUsers;
 import ma.entraide.intranet.territoire.Province;
+import ma.entraide.intranet.territoire.Region;
+import ma.entraide.intranet.territoire.RegionRepository;
 import ma.entraide.intranet.territoire.ScopeService;
 import org.springframework.data.domain.Page;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -29,7 +31,8 @@ import java.util.stream.Collectors;
 public class CentreController {
 
     public record CentreSummary(Long id, String code, String nomFr, String nomAr, Long provinceId,
-                                String provinceNom, String type, int nbActivites, boolean ferme) {}
+                                String provinceNom, String regionNom, String type, int nbActivites,
+                                int nbActivitesActives, boolean ferme) {}
 
     public record ActiviteDto(Long id, Long activiteId, String nom, String nomAr, Integer capacite, String responsable,
                               LocalDate dateOuverture, LocalDate dateCessation, String motifCessation,
@@ -92,11 +95,13 @@ public class CentreController {
     private final CentreService service;
     private final ScopeService scope;
     private final CurrentUsers current;
+    private final RegionRepository regions;
 
-    public CentreController(CentreService service, ScopeService scope, CurrentUsers current) {
+    public CentreController(CentreService service, ScopeService scope, CurrentUsers current, RegionRepository regions) {
         this.service = service;
         this.scope = scope;
         this.current = current;
+        this.regions = regions;
     }
 
     @GetMapping("/centres")
@@ -107,12 +112,17 @@ public class CentreController {
                                        @RequestParam(defaultValue = "20") int size) {
         var user = current.get();
         Page<Centre> result = service.search(user, provinceId, q, page, size);
-        Map<Long, Integer> counts = service.activityCounts(result.getContent());
-        Map<Long, String> provinceNames = scope.visibleProvinces(user).stream()
-                .collect(Collectors.toMap(Province::getId, Province::getNomFr));
+        Map<Long, int[]> counts = service.activityStats(result.getContent());
+        List<Province> provinces = scope.visibleProvinces(user);
+        Map<Long, String> provinceNames = provinces.stream().collect(Collectors.toMap(Province::getId, Province::getNomFr));
+        Map<Long, String> regionNames = regions.findAll().stream().collect(Collectors.toMap(Region::getId, Region::getNomFr));
+        Map<Long, String> regionOfProvince = provinces.stream()
+                .collect(Collectors.toMap(Province::getId, p -> regionNames.getOrDefault(p.getRegionId(), "")));
         List<CentreSummary> content = result.getContent().stream()
                 .map(c -> new CentreSummary(c.getId(), c.getCode(), c.getNomFr(), c.getNomAr(), c.getProvinceId(),
-                        provinceNames.get(c.getProvinceId()), c.getType(), counts.getOrDefault(c.getId(), 0), c.isFerme()))
+                        provinceNames.get(c.getProvinceId()), regionOfProvince.get(c.getProvinceId()), c.getType(),
+                        counts.getOrDefault(c.getId(), new int[]{0, 0})[0],
+                        counts.getOrDefault(c.getId(), new int[]{0, 0})[1], c.isFerme()))
                 .toList();
         return new PageDto<>(content, result.getTotalElements(), result.getNumber(), result.getSize());
     }

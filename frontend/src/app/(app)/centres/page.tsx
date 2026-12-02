@@ -80,21 +80,22 @@ export default function CentresPage() {
           <table className="data">
             <thead>
               <tr>
-                <th>{t("centres.colCode")}</th><th>{t("centres.colNom")}</th>
-                <th>{t("centres.colProvince")}</th><th>{t("centres.colType")}</th><th>{t("centres.colActivites")}</th>
+                <th>{t("centres.colRegion")}</th><th>{t("centres.colProvince")}</th><th>{t("centres.colNom")}</th>
+                <th>{t("centres.colType")}</th><th>{t("centres.colActivites")}</th><th>{t("centres.colActivitesActives")}</th>
               </tr>
             </thead>
             <tbody>
               {data?.content.map((c) => (
                 <tr key={c.id}>
-                  <td className="muted num" style={{ textAlign: "start" }} dir="ltr">{c.code}</td>
-                  <td><Link href={`/centres/${c.id}`} style={{ fontWeight: 700, textDecoration: "none" }}>{nom(c.nomFr, c.nomAr)}</Link>{c.ferme && <span className="chip bad" style={{ marginInlineStart: 8 }}>{t("centre.chipFerme")}</span>}</td>
+                  <td className="muted">{c.regionNom}</td>
                   <td>{c.provinceNom}</td>
+                  <td><Link href={`/centres/${c.id}`} style={{ fontWeight: 700, textDecoration: "none" }}>{c.nomFr}</Link>{c.ferme && <span className="chip bad" style={{ marginInlineStart: 8 }}>{t("centre.chipFerme")}</span>}</td>
                   <td className="muted">{c.type}</td>
                   <td className="num" style={{ textAlign: "start" }}>{fmt(c.nbActivites)}</td>
+                  <td className="num" style={{ textAlign: "start" }}>{fmt(c.nbActivitesActives)}</td>
                 </tr>
               ))}
-              {data && data.content.length === 0 && <tr><td colSpan={5} className="muted">{t("centres.aucun")}</td></tr>}
+              {data && data.content.length === 0 && <tr><td colSpan={6} className="muted">{t("centres.aucun")}</td></tr>}
             </tbody>
           </table>
         </div>

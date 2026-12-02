@@ -2,7 +2,6 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { LangSwitch } from "@/components/LangSwitch";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 
@@ -41,7 +40,6 @@ export default function ConnexionPage() {
         <span className="foot">{t("login.reserve")}</span>
       </section>
       <section className="login-form-side">
-        <div className="login-lang"><LangSwitch clair /></div>
         <form className="login-form" onSubmit={soumettre}>
           <h1>{t("login.titre")}</h1>
           <div className="field">

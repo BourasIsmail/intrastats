@@ -31,6 +31,7 @@ public class StatistiqueController {
 
     public record RenvoiRequest(@NotBlank @Size(max = 500) String motif) {}
 
+    private final SyntheseService synthese;
     private final ExtractionService extraction;
     private final SaisieService service;
     private final ExportService export;
@@ -39,7 +40,8 @@ public class StatistiqueController {
     private final PdfExportService pdf;
 
     public StatistiqueController(SaisieService service, ExportService export, PdfExportService pdf,
-                                 ExtractionService extraction, CurrentUsers current) {
+                                 ExtractionService extraction, CurrentUsers current, SyntheseService synthese) {
+        this.synthese = synthese;
         this.service = service;
         this.export = export;
         this.pdf = pdf;
@@ -99,6 +101,13 @@ public class StatistiqueController {
     @PreAuthorize("hasAuthority('STATISTIQUE_LIRE')")
     public TableauDeBord dashboard(@RequestParam Long periodeId) {
         return service.tableauDeBord(current.get(), periodeId);
+    }
+
+    /** Cartes, tableau par province et restitution par catégorie d'activité du tableau de bord. */
+    @GetMapping("/tableau-de-bord/synthese")
+    @PreAuthorize("hasAuthority('STATISTIQUE_LIRE')")
+    public SyntheseService.Synthese synthese(@RequestParam Long periodeId) {
+        return synthese.synthese(current.get(), periodeId);
     }
 
     @GetMapping("/statistiques/export.pdf")

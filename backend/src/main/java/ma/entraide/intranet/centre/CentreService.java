@@ -141,16 +141,20 @@ public class CentreService {
     }
 
     @Transactional(readOnly = true)
-    public Map<Long, Integer> activityCounts(List<Centre> list) {
+    /** Pour chaque centre : [nombre d'activités, nombre d'activités actives aujourd'hui (non cessées)]. */
+    public Map<Long, int[]> activityStats(List<Centre> list) {
         if (list.isEmpty()) {
             return Map.of();
         }
+        java.time.LocalDate aujourdHui = java.time.LocalDate.now();
         Map<Long, List<CentreActivite>> byCentre = centreActivites
                 .findByCentreIdIn(list.stream().map(Centre::getId).toList()).stream()
                 .collect(Collectors.groupingBy(CentreActivite::getCentreId));
-        return list.stream().collect(Collectors.toMap(Centre::getId,
-                c -> (int) byCentre.getOrDefault(c.getId(), List.of()).stream()
-                        .filter(a -> a.getDateCessation() == null).count()));
+        return list.stream().collect(Collectors.toMap(Centre::getId, c -> {
+            List<CentreActivite> as = byCentre.getOrDefault(c.getId(), List.of());
+            int actives = (int) as.stream().filter(a -> a.getDateCessation() == null || !a.getDateCessation().isBefore(aujourdHui)).count();
+            return new int[]{as.size(), actives};
+        }));
     }
 
     @Transactional(readOnly = true)

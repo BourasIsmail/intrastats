@@ -173,6 +173,58 @@ class ApiIntegrationTest {
     // ------------------------------------------------------------ périmètre
 
     @Test
+    void dashboardSummaryCountsActivitiesLeftToEnterAndBeneficiaries() throws Exception {
+        Cookie prov = login("prov.sale", "prov2026");
+        String url = "/api/tableau-de-bord/synthese?periodeId=" + OCTOBRE;
+
+        JsonNode avant = body(mvc.perform(with(get(url), prov)).andExpect(status().isOk()).andReturn());
+        assertThat(avant.at("/cartes/activitesActives").asInt()).isEqualTo(5);
+        assertThat(avant.at("/cartes/activitesASaisir").asInt()).isEqualTo(5);
+        assertThat(avant.at("/provinces")).hasSize(1);                       // périmètre : Salé seulement
+        assertThat(avant.at("/provinces/0/province").asText()).isEqualTo("Salé");
+        assertThat(avant.at("/provinces/0/region").asText()).isNotBlank();
+
+        mvc.perform(with(put("/api/statistiques/lignes?periodeId=" + OCTOBRE + "&provinceId=" + SALE), prov)
+                .contentType(MediaType.APPLICATION_JSON).content(saisieComplete())).andExpect(status().isOk());
+
+        JsonNode apres = body(mvc.perform(with(get(url), prov)).andExpect(status().isOk()).andReturn());
+        assertThat(apres.at("/cartes/activitesASaisir").asInt()).isZero();
+        assertThat(apres.at("/cartes/masculins").asLong()).isEqualTo(20 + 14 + 22 + 0 + 18);
+        assertThat(apres.at("/cartes/feminins").asLong()).isEqualTo(78 + 11 + 19 + 0 + 45);
+        assertThat(apres.at("/cartes/beneficiaires").asLong()).isEqualTo(227);
+        assertThat(apres.at("/total").asLong()).isEqualTo(227);
+
+        // Les groupes (axes) et leurs catégories totalisent exactement les cartes.
+        long sommeGroupes = 0;
+        for (JsonNode g : apres.get("groupes")) {
+            long sommeLignes = 0;
+            for (JsonNode l : g.get("lignes")) {
+                assertThat(l.get("total").asLong()).isEqualTo(l.get("masculins").asLong() + l.get("feminins").asLong());
+                sommeLignes += l.get("total").asLong();
+            }
+            assertThat(g.get("total").asLong()).isEqualTo(sommeLignes);
+            sommeGroupes += g.get("total").asLong();
+        }
+        assertThat(sommeGroupes).isEqualTo(227);
+    }
+
+    @Test
+    void dashboardSummaryRequiresAuthentication() throws Exception {
+        mvc.perform(get("/api/tableau-de-bord/synthese?periodeId=" + OCTOBRE)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void centreListShowsRegionAndActiveActivityCount() throws Exception {
+        Cookie prov = login("prov.sale", "prov2026");
+        JsonNode page = body(mvc.perform(with(get("/api/centres?size=100"), prov)).andExpect(status().isOk()).andReturn());
+        assertThat(page.get("content").size()).isGreaterThan(0);
+        for (JsonNode c : page.get("content")) {
+            assertThat(c.get("regionNom").asText()).isNotBlank();
+            assertThat(c.get("nbActivitesActives").asInt()).isLessThanOrEqualTo(c.get("nbActivites").asInt());
+        }
+    }
+
+    @Test
     void provincialSeesOnlyOwnProvince() throws Exception {
         Cookie prov = login("prov.sale", "prov2026");
         mvc.perform(with(get("/api/statistiques?periodeId=" + OCTOBRE + "&provinceId=" + KENITRA), prov))

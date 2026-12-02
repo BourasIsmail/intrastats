@@ -1,36 +1,52 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { usePeriodes } from "@/lib/hooks";
 import { useI18n } from "@/lib/i18n";
-import type { Resume, TableauDeBord } from "@/lib/types";
-import { PeriodeChip, Select, StatutChip } from "@/components/ui";
+import type { CleTraduction } from "@/lib/i18n/core";
+import type { Synthese, SyntheseProvince } from "@/lib/types";
+import { trier, type CritereTri } from "@/lib/tri";
+import { PeriodeChip, Select } from "@/components/ui";
+
+type ColonneProvince = "region" | "province" | "activitesActives" | "activitesASaisir" | "centresSansActivite";
+
+const COLONNES: { cle: ColonneProvince; libelle: CleTraduction; numerique: boolean }[] = [
+  { cle: "region", libelle: "dash.colRegion", numerique: false },
+  { cle: "province", libelle: "dash.colProvince", numerique: false },
+  { cle: "activitesActives", libelle: "dash.colActives", numerique: true },
+  { cle: "activitesASaisir", libelle: "dash.colASaisir", numerique: true },
+  { cle: "centresSansActivite", libelle: "dash.colSansActivite", numerique: true },
+];
 
 export default function TableauDeBordPage() {
   const { user } = useAuth();
-  const { t, nom, fmt, periode, periodeComplete, erreur: messageErreur } = useI18n();
+  const { t, fmt, periode, periodeComplete, erreur: messageErreur } = useI18n();
   const { periodes, periodeId, setPeriodeId } = usePeriodes();
-  const [bord, setBord] = useState<TableauDeBord | null>(null);
-  const [resumes, setResumes] = useState<Resume[]>([]);
+  const [synthese, setSynthese] = useState<Synthese | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [tri, setTri] = useState<CritereTri<ColonneProvince>[]>([
+    { cle: "region", decroissant: false },
+    { cle: "province", decroissant: false },
+    { cle: "", decroissant: false },
+  ]);
 
   useEffect(() => {
     if (!periodeId) return;
     setErreur(null);
-    Promise.all([
-      api<TableauDeBord>(`/api/tableau-de-bord?periodeId=${periodeId}`),
-      api<Resume[]>(`/api/saisies?periodeId=${periodeId}`),
-    ])
-      .then(([b, r]) => {
-        setBord(b);
-        setResumes(r);
-      })
+    api<Synthese>(`/api/tableau-de-bord/synthese?periodeId=${periodeId}`)
+      .then(setSynthese)
       .catch((e) => setErreur(messageErreur(e)));
   }, [periodeId, messageErreur]);
 
   const periodeCourante = periodes.find((p) => p.id === periodeId);
+  const provinces = useMemo<SyntheseProvince[]>(() => trier(synthese?.provinces ?? [], tri), [synthese, tri]);
+
+  const changerTri = (i: number, patch: Partial<CritereTri<ColonneProvince>>) =>
+    setTri((courant) => courant.map((c, j) => (j === i ? { ...c, ...patch } : c)));
+
+  const cartes = synthese?.cartes;
 
   return (
     <>
@@ -38,7 +54,7 @@ export default function TableauDeBordPage() {
         <div>
           <h1>{t("nav.tableauDeBord")}</h1>
           <div className="sub">
-            {bord && <PeriodeChip ouverte={bord.periodeOuverte} />}
+            {periodeCourante && <PeriodeChip ouverte={periodeCourante.statut === "OUVERTE"} />}
             {periodeCourante && <span>{periode(periodeCourante)}</span>}
           </div>
         </div>
@@ -51,38 +67,120 @@ export default function TableauDeBordPage() {
         <div className="banner info">{t("dash.aucunePeriode")}{user?.role === "ADMIN" ? ` ${t("dash.creerPeriode")}` : ""}</div>
       )}
 
-      {bord && (
-        <section className="grid-kpi">
-          <div className="card kpi"><span className="label">{t("dash.provincesSoumises")}</span>
-            <span className="value">{fmt(bord.soumises + bord.validees)} / {fmt(bord.provinces)}</span>
-            <span className="note">{t("dash.noteValidees", { validees: bord.validees, aCorriger: bord.aCorriger })}</span></div>
-          <div className="card kpi"><span className="label">{t("dash.centres")}</span><span className="value">{fmt(bord.centres)}</span></div>
-          <div className="card kpi"><span className="label">{t("dash.activitesASaisir")}</span><span className="value">{fmt(bord.activites)}</span></div>
-          <div className="card kpi"><span className="label">{t("dash.beneficiaires")}</span>
-            <span className="value">{fmt(bord.beneficiaires)}</span>
-            {periodeCourante && <span className="note">{periode(periodeCourante)}</span>}</div>
+      {cartes && (
+        <section className="grid-kpi" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
+          <div className="card kpi">
+            <span className="label">{t("dash.carteBeneficiaires")}</span>
+            <span className="value">{fmt(cartes.beneficiaires)}</span>
+            <span className="note">
+              {t("dash.masculin")} : <strong>{fmt(cartes.masculins)}</strong> · {t("dash.feminin")} : <strong>{fmt(cartes.feminins)}</strong>
+            </span>
+          </div>
+          <div className="card kpi">
+            <span className="label">{t("dash.carteActivitesActives")}</span>
+            <span className="value">{fmt(cartes.activitesActives)}</span>
+          </div>
+          <div className="card kpi">
+            <span className="label">{t("dash.carteActivitesASaisir")}</span>
+            <span className="value">{fmt(cartes.activitesASaisir)}</span>
+            <span className="note">{t("dash.carteSurActives", { n: fmt(cartes.activitesActives) })}</span>
+          </div>
         </section>
       )}
 
-      <section className="card">
-        <h2 style={{ marginBottom: 8 }}>{t("dash.avancement")}</h2>
-        <div className="table-wrap">
-          <table className="data">
-            <thead><tr><th>{t("dash.colProvince")}</th><th>{t("dash.colRegion")}</th><th>{t("dash.colActivites")}</th><th>{t("dash.colStatut")}</th></tr></thead>
-            <tbody>
-              {resumes.map((r) => (
-                <tr key={r.provinceId}>
-                  <td><strong>{nom(r.provinceNom, r.provinceNomAr)}</strong></td>
-                  <td className="muted">{nom(r.regionNom, r.regionNomAr)}</td>
-                  <td className="num">{fmt(r.nbLignes)}</td>
-                  <td><StatutChip statut={r.statut} /></td>
+      {synthese && (
+        <section className="card">
+          <h2 style={{ marginBottom: 8 }}>{t("dash.tabProvinces")}</h2>
+          <div className="tri-grid">
+            {tri.map((c, i) => (
+              <div className="row tri-ligne" key={i}>
+                <Select id={`tri-${i}`} label={i === 0 ? t("dash.trierPar") : t("dash.puisPar")} value={c.cle}
+                        vide={t("dash.aucunTri")} onChange={(v) => changerTri(i, { cle: v as ColonneProvince | "" })}
+                        options={COLONNES.map((k) => ({ value: k.cle, label: t(k.libelle) }))} />
+                <Select id={`sens-${i}`} label="↕" value={c.decroissant ? "desc" : "asc"}
+                        onChange={(v) => changerTri(i, { decroissant: v === "desc" })}
+                        options={[{ value: "asc", label: t("dash.croissant") }, { value: "desc", label: t("dash.decroissant") }]} />
+              </div>
+            ))}
+          </div>
+          <div className="table-wrap">
+            <table className="data">
+              <thead>
+                <tr>
+                  {COLONNES.map((k) => <th key={k.cle} className={k.numerique ? "num" : undefined}>{t(k.libelle)}</th>)}
                 </tr>
-              ))}
-              {resumes.length === 0 && <tr><td colSpan={4} className="muted">{t("dash.aucuneProvince")}</td></tr>}
-            </tbody>
-          </table>
-        </div>
-      </section>
+              </thead>
+              <tbody>
+                {provinces.map((p) => (
+                  <tr key={p.provinceId}>
+                    <td className="muted">{p.region}</td>
+                    <td><strong>{p.province}</strong></td>
+                    <td className="num">{fmt(p.activitesActives)}</td>
+                    <td className="num">{fmt(p.activitesASaisir)}</td>
+                    <td className="num">{fmt(p.centresSansActivite)}</td>
+                  </tr>
+                ))}
+                {provinces.length === 0 && <tr><td colSpan={5} className="muted">{t("dash.aucuneProvince")}</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {synthese && (
+        <section className="card">
+          <h2 style={{ marginBottom: 8 }}>{t("dash.tabRestitution")}</h2>
+          <div className="table-wrap">
+            <table className="data resto">
+              <thead>
+                <tr>
+                  <th>{t("dash.colCategorie")}</th><th className="num">{t("dash.colCentres")}</th>
+                  <th className="num">{t("dash.masculin")}</th><th className="num">{t("dash.feminin")}</th><th className="num">{t("dash.colTotal")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {synthese.groupes.map((g) => (
+                  <GroupeLignes key={g.nom} g={g} fmt={fmt} />
+                ))}
+                {synthese.groupes.length === 0 && <tr><td colSpan={5} className="muted">{t("dash.aucuneActivite")}</td></tr>}
+                {synthese.groupes.length > 0 && (
+                  <tr className="resto-total">
+                    <td>{t("dash.totalGeneral")}</td>
+                    <td className="num">{fmt(synthese.centresTotal)}</td>
+                    <td className="num">{fmt(synthese.masculinsTotal)}</td>
+                    <td className="num">{fmt(synthese.femininsTotal)}</td>
+                    <td className="num">{fmt(synthese.total)}</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <p className="muted" style={{ marginTop: 8, fontSize: 12 }}>{t("dash.centresNote")}</p>
+        </section>
+      )}
+    </>
+  );
+}
+
+function GroupeLignes({ g, fmt }: { g: Synthese["groupes"][number]; fmt: (n: number) => string }) {
+  return (
+    <>
+      <tr className="resto-groupe">
+        <td>{g.nom}</td>
+        <td className="num">{fmt(g.centres)}</td>
+        <td className="num">{fmt(g.masculins)}</td>
+        <td className="num">{fmt(g.feminins)}</td>
+        <td className="num">{fmt(g.total)}</td>
+      </tr>
+      {g.lignes.map((l) => (
+        <tr key={l.nom}>
+          <td className="resto-ligne">{l.nom}</td>
+          <td className="num">{fmt(l.centres)}</td>
+          <td className="num">{fmt(l.masculins)}</td>
+          <td className="num">{fmt(l.feminins)}</td>
+          <td className="num">{fmt(l.total)}</td>
+        </tr>
+      ))}
     </>
   );
 }

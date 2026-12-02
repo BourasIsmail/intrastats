@@ -126,8 +126,10 @@ export interface CentreSummary {
   nomAr: string | null;
   provinceId: number;
   provinceNom: string;
+  regionNom: string;
   type: string | null;
   nbActivites: number;
+  nbActivitesActives: number;
   ferme: boolean;
 }
 
@@ -272,4 +274,45 @@ export interface Commune {
   nomFr: string;
   nomAr: string | null;
   provinceId: number;
+}
+
+export interface SyntheseCartes {
+  beneficiaires: number;
+  masculins: number;
+  feminins: number;
+  activitesActives: number;
+  activitesASaisir: number;
+}
+
+export interface SyntheseProvince {
+  provinceId: number;
+  region: string;
+  province: string;
+  activitesActives: number;
+  activitesASaisir: number;
+  centresSansActivite: number;
+}
+
+export interface SyntheseLigne {
+  nom: string;
+  centres: number;
+  masculins: number;
+  feminins: number;
+  total: number;
+}
+
+export interface SyntheseGroupe extends SyntheseLigne {
+  lignes: SyntheseLigne[];
+}
+
+export interface Synthese {
+  periodeId: number;
+  periodeLibelle: string;
+  cartes: SyntheseCartes;
+  provinces: SyntheseProvince[];
+  groupes: SyntheseGroupe[];
+  centresTotal: number;
+  masculinsTotal: number;
+  femininsTotal: number;
+  total: number;
 }

@@ -1,14 +1,13 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
 import type { ReactNode } from "react";
 import { AuthProvider } from "@/lib/auth";
 import { I18nProvider } from "@/lib/i18n";
-import { COOKIE_LANGUE, langueValide, traduire } from "@/lib/i18n/core";
+import { traduire, type Lang } from "@/lib/i18n/core";
 import "./globals.css";
 
-// La langue est lue dans un cookie côté serveur : la page arrive déjà dans le bon sens (RTL en arabe), sans clignotement.
-async function langue() {
-  return langueValide((await cookies()).get(COOKIE_LANGUE)?.value);
+// L'application est en français seulement : plus de choix de langue (le dictionnaire arabe reste dans le code, inutilisé).
+async function langue(): Promise<Lang> {
+  return "fr";
 }
 
 export async function generateMetadata(): Promise<Metadata> {
