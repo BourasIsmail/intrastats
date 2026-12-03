@@ -91,6 +91,7 @@ export default function TableauDeBordPage() {
       {synthese && (
         <section className="card">
           <h2 style={{ marginBottom: 8 }}>{t("dash.tabProvinces")}</h2>
+          {user?.role !== "PROVINCIAL" && (
           <div className="tri-grid">
             {tri.map((c, i) => (
               <div className="row tri-ligne" key={i}>
@@ -103,6 +104,7 @@ export default function TableauDeBordPage() {
               </div>
             ))}
           </div>
+          )}
           <div className="table-wrap">
             <table className="data">
               <thead>
