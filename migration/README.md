@@ -105,7 +105,7 @@ Ces points sont des hypothèses faites faute d'avoir vu les données :
 2. `nb_pers_part` = agents des associations et `nb_pers_prom` = agents autre département.
 3. La valeur « admin » dans `users.type` (sinon aucun compte ADMIN n'est reconnu : en créer un dans l'application).
 4. Le lien `users.id_structure` → `provinces.id_delegation` / `regions.id_coordination`.
-5. Les locaux migrés sont ceux présents dans `centres` ; les autres (sièges, délégations) sont exclus.
+5. Les locaux migrés sont ceux présents dans `centres`, plus ceux de catégorie « centre » qui n'y ont pas de ligne (2 sur l'export examiné : type et nom arabe vides) ; les autres (sièges, délégations) sont exclus.
 6. `activite_centre.id_responsable` désigne un `personnel.id` (vérifié sur un extrait réel : 80 % des valeurs existent dans l'extrait de `personnel` fourni).
 
 ### Constats sur un extrait réel (tables `locaux`, `centres`, `activites`, `activite_centre`, `personnel`)
@@ -116,7 +116,7 @@ Essai fait avec les vrais exports de `regions_nv`, `provinces`, `structures`, `c
 - Comptes : 165 PROVINCIAL (les 82 provinces ont au moins un compte, la plupart en ont deux : `xxx` et `xxx2`), 2 ADMIN, 1 REGIONAL (`coord_marrakech`) ; 66 comptes non migrés (services centraux sans province, un identifiant en double, un mot de passe corrompu). 11 comptes partagent un mot de passe : changement forcé à la première connexion.
 - 266 agents sans province (structures centrales, sans centre) ou sans nom ne sont pas migrés.
 - `centres` contient 437 lignes sans `locaux` correspondant (ni nom, ni province) : non migrées, listées (`centre_sans_local`).
-- 143 locaux ont `id_province = 0` : non migrés (`centre_sans_province`) ; avec les précédents, 243 liaisons centre-activité sont écartées (`activite_centre_orpheline`).
+- 143 locaux ont `id_province = 0`. La province est déduite de la commune du local (111 centres) ou du local de sa structure de supervision (16 centres), et signalée au rapport (`centre_province_deduite`). Les 16 centres restants n'ont aucune indication de province (`centre_sans_province`, avec leur nom) : ils ne sont pas migrés tant que leur province n'est pas connue. Au total 5 994 centres migrés sur les 6 010 locaux (5 865 lors du premier chargement).
 - `locaux.code` n'est pas un code unique : 3 243 valeurs vides, beaucoup de doublons, des valeurs comme `100000` ou `0`. Presque tous les centres reçoivent donc un code généré (`C-<id>`). Il faut décider de quoi faire de ce champ.
 - Dans `activite_centre.etat`, « Fermé » apparaît sous les formes `Ferme`, `Ferm&eacute;` (tronqué en `Ferm&ea`), `Fermer` : toutes reconnues par le préfixe `ferm`.
 - Quelques incohérences état / date de cessation sont corrigées et comptées dans le rapport (`activite_fermee_sans_date`, `activite_ouverte_avec_date`, `date_ouverture_inconnue`, `convention_sans_association`).
@@ -124,9 +124,26 @@ Essai fait avec les vrais exports de `regions_nv`, `provinces`, `structures`, `c
 ## Test
 
 `test/run_test.sh` rejoue toute la migration sur une copie **synthétique** de l'ancienne base (schéma reconstruit d'après les
-`DESCRIBE`, avec des anomalies volontaires) et vérifie 33 résultats attendus. Il crée et supprime deux bases jetables :
+`DESCRIBE`, avec des anomalies volontaires) et vérifie les résultats attendus. Il crée et supprime deux bases jetables :
 
 ```bash
 cd migration/test
 ./run_test.sh -uroot -p
 ```
+
+## Corriger la migration alors que les données sont déjà chargées : fichier de complément
+
+Flyway n'accepte ni qu'on modifie un fichier de données déjà appliqué (`V7_1`, `V7_2`), ni qu'on le rejoue. Quand la migration est corrigée
+(ex. centres manquants récupérés), on produit un fichier de **complément** qui ne contient que les ajouts, à poser à côté des premiers
+(`V7_3__centres_manquants.sql`) ; il s'applique au prochain démarrage de l'application :
+
+```bash
+# 1. base « avant » : le schéma chargé avec les fichiers déjà déployés (V7_1 puis V7_2)
+# 2. base « après » : importer.sh --avec-statistiques avec la migration corrigée
+bash migration/exporter_complement.sh BASE_AVANT BASE_APRES V7_3__centres_manquants.sql
+```
+
+Le complément ne fait que des ajouts (`INSERT IGNORE`) ; les identifiants des activités de centre et des statistiques sont retrouvés par clé
+naturelle (centre + activité, période). Il peut être rejoué sans doublon, et appliqué que `V7_1`/`V7_2` aient été générés avant ou après la
+correction. Sur l'export examiné : 129 centres, 162 activités de centre, 9 044 statistiques et 5 saisies de province en plus ; les totaux de bénéficiaires
+de chacune des 165 périodes sont identiques à ceux d'une migration complète.

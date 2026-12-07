@@ -92,18 +92,52 @@ WHERE c.commune IS NOT NULL AND TRIM(c.commune) <> ''
 -- --------------------------------------------------------------------------------------------
 -- 2. Centres (locaux qui ont une ligne dans « centres ») + foncier + équipements
 -- --------------------------------------------------------------------------------------------
+-- Centres à reprendre : les locaux qui ont une ligne dans « centres », et ceux dont la catégorie est « centre » même sans
+-- cette ligne (le type et le nom arabe restent alors vides). Les autres locaux (sièges, etc.) ne sont pas des centres.
+-- Province : celle du local si elle existe ; sinon (id_province = 0 dans l'ancienne base) celle de sa commune ;
+-- sinon celle du local de sa structure de supervision. Sans province connue, le centre ne peut pas être repris
+-- (la province est obligatoire) : il figure au rapport avec son nom, pour que vous indiquiez sa province.
+CREATE TEMPORARY TABLE tmp_centre_src AS
+SELECT l.id,
+       CASE WHEN EXISTS (SELECT 1 FROM __NEW__.province p WHERE p.id = l.id_province) THEN l.id_province
+            WHEN cm.province_id IS NOT NULL THEN cm.province_id
+            WHEN sp.id IS NOT NULL THEN sp.id
+       END AS province_resolue,
+       CASE WHEN EXISTS (SELECT 1 FROM __NEW__.province p WHERE p.id = l.id_province) THEN 'origine'
+            WHEN cm.province_id IS NOT NULL THEN 'commune'
+            WHEN sp.id IS NOT NULL THEN 'structure'
+       END AS source_province
+FROM __OLD__.locaux l
+LEFT JOIN (SELECT c2.id, c2.province_id FROM __NEW__.commune c2) cm ON cm.id = l.id_commune
+LEFT JOIN (SELECT s2.id AS id_structure, p2.id
+           FROM __OLD__.structures s2
+           JOIN __OLD__.locaux ls ON ls.id = s2.id_local
+           JOIN __NEW__.province p2 ON p2.id = ls.id_province) sp ON sp.id_structure = l.id_str_superv
+WHERE EXISTS (SELECT 1 FROM __OLD__.centres c WHERE c.id = l.id) OR LOWER(TRIM(l.categorie)) = 'centre';
+
 INSERT INTO __NEW__.migration_rapport (categorie, ancien_id, detail)
 SELECT 'local_non_centre', l.id, CONCAT('local « ', l.nom, ' » (', l.categorie, ') : pas un centre, non migré')
-FROM __OLD__.locaux l WHERE NOT EXISTS (SELECT 1 FROM __OLD__.centres c WHERE c.id = l.id);
+FROM __OLD__.locaux l WHERE NOT EXISTS (SELECT 1 FROM tmp_centre_src t WHERE t.id = l.id);
 
 INSERT INTO __NEW__.migration_rapport (categorie, ancien_id, detail)
 SELECT 'centre_sans_local', c.id, CONCAT('ligne de « centres » sans local correspondant (type « ', IFNULL(c.type, ''), ' ») : ni nom ni province, non migré')
 FROM __OLD__.centres c WHERE NOT EXISTS (SELECT 1 FROM __OLD__.locaux l WHERE l.id = c.id);
 
 INSERT INTO __NEW__.migration_rapport (categorie, ancien_id, detail)
-SELECT 'centre_sans_province', l.id, CONCAT('centre « ', l.nom, ' » : province ', l.id_province, ' absente, non migré')
-FROM __OLD__.locaux l JOIN __OLD__.centres c ON c.id = l.id
-WHERE NOT EXISTS (SELECT 1 FROM __NEW__.province p WHERE p.id = l.id_province);
+SELECT 'centre_sans_ligne_centres', l.id, CONCAT('centre « ', l.nom, ' » : repris depuis « locaux » seulement (pas de ligne dans « centres »)')
+FROM __OLD__.locaux l JOIN tmp_centre_src t ON t.id = l.id
+WHERE NOT EXISTS (SELECT 1 FROM __OLD__.centres c WHERE c.id = l.id);
+
+INSERT INTO __NEW__.migration_rapport (categorie, ancien_id, detail)
+SELECT 'centre_province_deduite', l.id, CONCAT('centre « ', l.nom, ' » : province absente de l''ancienne base, déduite de ',
+       IF(t.source_province = 'commune', 'sa commune', 'sa structure de supervision'), ' (province ', t.province_resolue, ')')
+FROM __OLD__.locaux l JOIN tmp_centre_src t ON t.id = l.id
+WHERE t.source_province IN ('commune', 'structure');
+
+INSERT INTO __NEW__.migration_rapport (categorie, ancien_id, detail)
+SELECT 'centre_sans_province', l.id, CONCAT('centre « ', l.nom, ' » : province inconnue (id_province ', l.id_province, ', commune ', IFNULL(l.id_commune, 0), '), non migré')
+FROM __OLD__.locaux l JOIN tmp_centre_src t ON t.id = l.id
+WHERE t.province_resolue IS NULL;
 
 INSERT INTO __NEW__.migration_rapport (categorie, ancien_id, detail)
 SELECT 'centre_code_corrige', x.id, CONCAT('code « ', IFNULL(x.code, ''), ' » vide ou déjà utilisé : remplacé par ', x.nouveau)
@@ -111,7 +145,7 @@ FROM (SELECT l.id, l.code,
              CASE WHEN TRIM(l.code) = '' THEN CONCAT('C-', l.id)
                   WHEN ROW_NUMBER() OVER (PARTITION BY TRIM(l.code) ORDER BY l.id) > 1 THEN CONCAT(TRIM(l.code), '-', l.id)
              END AS nouveau
-      FROM __OLD__.locaux l JOIN __OLD__.centres c ON c.id = l.id) x
+      FROM __OLD__.locaux l JOIN tmp_centre_src t ON t.id = l.id WHERE t.province_resolue IS NOT NULL) x
 WHERE x.nouveau IS NOT NULL;
 
 INSERT INTO __NEW__.centre (id, code, nom_fr, nom_ar, categorie, type, province_id, commune_id, milieu, adresse,
@@ -124,7 +158,7 @@ SELECT l.id,
        NULLIF(TRIM(c.nom_ar), ''),
        NULLIF(TRIM(l.categorie), ''),
        COALESCE(NULLIF(TRIM(c.type), ''), NULLIF(TRIM(l.type_centre), ''), NULLIF(TRIM(l.type), '')),
-       l.id_province,
+       t.province_resolue,
        (SELECT cm.id FROM __NEW__.commune cm WHERE cm.id = l.id_commune),
        NULLIF(LOWER(TRIM(l.milieu)), ''),
        COALESCE(NULLIF(TRIM(l.addresse), ''), NULLIF(TRIM(l.addresse0), ''), NULLIF(TRIM(l.addr2), '')),
@@ -138,8 +172,9 @@ SELECT l.id,
        CASE WHEN l.date_saisie >= '1990-01-01' THEN l.date_saisie ELSE NOW() END,
        CASE WHEN l.date_modif  >= '1990-01-01' THEN l.date_modif WHEN l.date_saisie >= '1990-01-01' THEN l.date_saisie ELSE NOW() END
 FROM __OLD__.locaux l
-JOIN __OLD__.centres c ON c.id = l.id
-WHERE EXISTS (SELECT 1 FROM __NEW__.province p WHERE p.id = l.id_province);
+JOIN tmp_centre_src t ON t.id = l.id
+LEFT JOIN __OLD__.centres c ON c.id = l.id
+WHERE t.province_resolue IS NOT NULL;
 
 INSERT INTO __NEW__.centre_foncier (centre_id, propriete, situation_fonciere, proprietaire, loyer_mensuel, charges_locatives,
                                     numero_contrat, date_contrat, avenant)

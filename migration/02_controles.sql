@@ -20,9 +20,11 @@ SELECT 'communes', (SELECT COUNT(*) FROM __OLD__.communes), (SELECT COUNT(*) FRO
        IF((SELECT COUNT(*) FROM __OLD__.communes) - (SELECT COUNT(*) FROM __NEW__.migration_rapport WHERE categorie IN ('commune_sans_province', 'commune_sans_nom'))
           = (SELECT COUNT(*) FROM __NEW__.commune), 'OK', 'ECART')
 UNION ALL
-SELECT 'centres', (SELECT COUNT(*) FROM __OLD__.centres), (SELECT COUNT(*) FROM __NEW__.centre),
+SELECT 'centres', (SELECT COUNT(*) FROM __OLD__.locaux l WHERE EXISTS (SELECT 1 FROM __OLD__.centres c WHERE c.id = l.id) OR LOWER(TRIM(l.categorie)) = 'centre'),
+       (SELECT COUNT(*) FROM __NEW__.centre),
        (SELECT COUNT(*) FROM __NEW__.migration_rapport WHERE categorie = 'centre_sans_province'),
-       IF((SELECT COUNT(*) FROM __OLD__.centres c JOIN __OLD__.locaux l ON l.id = c.id) - (SELECT COUNT(*) FROM __NEW__.migration_rapport WHERE categorie = 'centre_sans_province')
+       IF((SELECT COUNT(*) FROM __OLD__.locaux l WHERE EXISTS (SELECT 1 FROM __OLD__.centres c WHERE c.id = l.id) OR LOWER(TRIM(l.categorie)) = 'centre')
+          - (SELECT COUNT(*) FROM __NEW__.migration_rapport WHERE categorie = 'centre_sans_province')
           = (SELECT COUNT(*) FROM __NEW__.centre), 'OK', 'ECART')
 UNION ALL
 SELECT 'activites', (SELECT COUNT(*) FROM __OLD__.activites), (SELECT COUNT(*) FROM __NEW__.activite), 0,

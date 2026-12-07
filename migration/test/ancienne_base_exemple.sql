@@ -119,10 +119,14 @@ INSERT INTO locaux (id, categorie, type, code, nom, date_construction, tel, id_p
   (5, 'Centre', 'Centre simple', 'XX-001', 'Centre sans province', '2005-01-01', '', 99, 'rural', 0, 0, 0, 0,        -- province inconnue
      '', '', 0, 0, '', '0000-00-00', '', '', 0, 0, 0, 0, 0, 0, 0, 0, 0, '', '', '0000-00-00 00:00:00', '0000-00-00 00:00:00', ''),
   (6, 'Siège', 'Siège', 'DEL-01', 'Délégation de Rabat', '1990-01-01', '', 1, 'urbain', 1, 0, 0, 0,                  -- local qui n'est pas un centre
+     '', '', 0, 0, '', '0000-00-00', '', '', 0, 0, 0, 0, 0, 0, 0, 0, 0, '', '', '0000-00-00 00:00:00', '0000-00-00 00:00:00', ''),
+  (7, 'Centre', 'Centre simple', 'XX-007', 'Centre province deduite', '2005-01-01', '', 0, 'urbain', 2, 0, 0, 0,          -- province 0 mais commune connue
+     '', '', 0, 0, '', '0000-00-00', '', '', 0, 0, 0, 0, 0, 0, 0, 0, 0, '', '', '0000-00-00 00:00:00', '0000-00-00 00:00:00', ''),
+  (8, 'Centre', 'Centre simple', 'XX-008', 'Centre sans ligne centres', '2005-01-01', '', 3, 'urbain', 4, 0, 0, 0,       -- catégorie centre, absent de « centres »
      '', '', 0, 0, '', '0000-00-00', '', '', 0, 0, 0, 0, 0, 0, 0, 0, 0, '', '', '0000-00-00 00:00:00', '0000-00-00 00:00:00', '');
 INSERT INTO centres (id, type, nom_ar) VALUES
   (1, 'Centre simple', 'مركز الحسن'), (2, 'Centre simple', 'مركز تابريكت'), (3, 'Centre multiservices', 'مركز حي السلام'),
-  (4, 'Centre simple', 'مركز بوقنادل'), (5, 'Centre simple', 'مركز بلا إقليم');
+  (4, 'Centre simple', 'مركز بوقنادل'), (5, 'Centre simple', 'مركز بلا إقليم'), (7, 'Centre simple', 'مركز إقليم مستنتج');
 
 -- ---------------------------------------------------------------- activités
 INSERT INTO activites (id, activite, abrev, programme, axe, categorie2, personnes_cibles, priorite, type_activite) VALUES
