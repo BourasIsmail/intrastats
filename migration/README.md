@@ -116,7 +116,7 @@ Essai fait avec les vrais exports de `regions_nv`, `provinces`, `structures`, `c
 - Comptes : 165 PROVINCIAL (les 82 provinces ont au moins un compte, la plupart en ont deux : `xxx` et `xxx2`), 2 ADMIN, 1 REGIONAL (`coord_marrakech`) ; 66 comptes non migrés (services centraux sans province, un identifiant en double, un mot de passe corrompu). 11 comptes partagent un mot de passe : changement forcé à la première connexion.
 - 266 agents sans province (structures centrales, sans centre) ou sans nom ne sont pas migrés.
 - `centres` contient 437 lignes sans `locaux` correspondant (ni nom, ni province) : non migrées, listées (`centre_sans_local`).
-- 143 locaux ont `id_province = 0`. La province est déduite de la commune du local (111 centres) ou du local de sa structure de supervision (16 centres), et signalée au rapport (`centre_province_deduite`). Les 16 centres restants n'ont aucune indication de province (`centre_sans_province`, avec leur nom) : ils ne sont pas migrés tant que leur province n'est pas connue. Au total 5 994 centres migrés sur les 6 010 locaux (5 865 lors du premier chargement).
+- 143 locaux ont `id_province = 0`. Leur province est déduite : de leur commune pour 111 d'entre eux, de la délégation qui les supervise (`id_str_superv` → `provinces.id_delegation`, seulement si cette délégation ne couvre qu'une province) pour les 32 autres. Chaque déduction est signalée au rapport (`centre_province_deduite`). Le local rattaché à la structure (`structures.id_local`) n'est pas utilisé : il pointe souvent vers un centre sans rapport. Au total 6 010 centres migrés, soit tous les locaux (5 865 lors du premier chargement).
 - `locaux.code` n'est pas un code unique : 3 243 valeurs vides, beaucoup de doublons, des valeurs comme `100000` ou `0`. Presque tous les centres reçoivent donc un code généré (`C-<id>`). Il faut décider de quoi faire de ce champ.
 - Dans `activite_centre.etat`, « Fermé » apparaît sous les formes `Ferme`, `Ferm&eacute;` (tronqué en `Ferm&ea`), `Fermer` : toutes reconnues par le préfixe `ferm`.
 - Quelques incohérences état / date de cessation sont corrigées et comptées dans le rapport (`activite_fermee_sans_date`, `activite_ouverte_avec_date`, `date_ouverture_inconnue`, `convention_sans_association`).
@@ -145,5 +145,5 @@ bash migration/exporter_complement.sh BASE_AVANT BASE_APRES V7_3__centres_manqua
 
 Le complément ne fait que des ajouts (`INSERT IGNORE`) ; les identifiants des activités de centre et des statistiques sont retrouvés par clé
 naturelle (centre + activité, période). Il peut être rejoué sans doublon, et appliqué que `V7_1`/`V7_2` aient été générés avant ou après la
-correction. Sur l'export examiné : 129 centres, 162 activités de centre, 9 044 statistiques et 5 saisies de province en plus ; les totaux de bénéficiaires
+correction. Sur l'export examiné : 145 centres, 177 activités de centre et 10 127 statistiques en plus ; les totaux de bénéficiaires
 de chacune des 165 périodes sont identiques à ceux d'une migration complète.

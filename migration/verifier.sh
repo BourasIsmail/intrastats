@@ -22,9 +22,9 @@ zero() {     # zero "libellé" "requête qui doit renvoyer 0"
 echo "Base : $DB"
 echo; echo "1) Nombre de lignes par table"
 compte region 12; compte province 82; compte commune 2028
-compte centre 5994; compte centre_foncier 5994; compte centre_equipement 5994
+compte centre 6010; compte centre_foncier 6010; compte centre_equipement 6010
 compte programme 21; compte axe 27; compte activite_categorie 35; compte activite 53
-compte centre_activite 9335; compte salle 173; compte personnel 2809; compte utilisateur 168
+compte centre_activite 9350; compte salle 173; compte personnel 2809; compte utilisateur 168
 
 echo; echo "2) Cohérence"
 zero "provinces sans région"                       "SELECT COUNT(*) FROM province p LEFT JOIN region r ON r.id=p.region_id WHERE r.id IS NULL"
@@ -46,7 +46,7 @@ echo "  Activités ouvertes / cessées :"; q "SELECT CONCAT('    ouvertes : ', S
 
 if [[ "$(q "SELECT COUNT(*) FROM periode")" != "0" ]]; then
   echo; echo "3b) Périodes et statistiques"
-  compte periode 165; compte saisie_province 11210; compte statistique 636816
+  compte periode 165; compte saisie_province 11205; compte statistique 637899
   n_ouv=$(q "SELECT COUNT(*) FROM periode WHERE statut='OUVERTE'")
   if [[ "$n_ouv" == "9" ]]; then printf '  OK     %-22s %6s\n' "périodes ouvertes" "$n_ouv"; else printf '  ECART  %-22s %6s (attendu 9 : janvier à septembre 2026)\n' "périodes ouvertes" "$n_ouv"; fail=1; fi
   zero "statistiques sans période ou activité"       "SELECT COUNT(*) FROM statistique s LEFT JOIN periode p ON p.id=s.periode_id LEFT JOIN centre_activite ca ON ca.id=s.centre_activite_id WHERE p.id IS NULL OR ca.id IS NULL"

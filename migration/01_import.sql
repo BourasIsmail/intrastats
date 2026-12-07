@@ -95,7 +95,8 @@ WHERE c.commune IS NOT NULL AND TRIM(c.commune) <> ''
 -- Centres à reprendre : les locaux qui ont une ligne dans « centres », et ceux dont la catégorie est « centre » même sans
 -- cette ligne (le type et le nom arabe restent alors vides). Les autres locaux (sièges, etc.) ne sont pas des centres.
 -- Province : celle du local si elle existe ; sinon (id_province = 0 dans l'ancienne base) celle de sa commune ;
--- sinon celle du local de sa structure de supervision. Sans province connue, le centre ne peut pas être repris
+-- sinon celle de la délégation qui le supervise (structure de supervision), seulement si cette délégation ne couvre qu'une province.
+-- (Le local rattaché à la structure n'est pas fiable : il pointe souvent vers un autre centre.) Sans province connue, le centre ne peut pas être repris
 -- (la province est obligatoire) : il figure au rapport avec son nom, pour que vous indiquiez sa province.
 CREATE TEMPORARY TABLE tmp_centre_src AS
 SELECT l.id,
@@ -109,10 +110,9 @@ SELECT l.id,
        END AS source_province
 FROM __OLD__.locaux l
 LEFT JOIN (SELECT c2.id, c2.province_id FROM __NEW__.commune c2) cm ON cm.id = l.id_commune
-LEFT JOIN (SELECT s2.id AS id_structure, p2.id
-           FROM __OLD__.structures s2
-           JOIN __OLD__.locaux ls ON ls.id = s2.id_local
-           JOIN __NEW__.province p2 ON p2.id = ls.id_province) sp ON sp.id_structure = l.id_str_superv
+LEFT JOIN (SELECT op.id_delegation AS id_structure, MIN(op.id) AS id
+           FROM __OLD__.provinces op JOIN __NEW__.province p2 ON p2.id = op.id
+           GROUP BY op.id_delegation HAVING COUNT(*) = 1) sp ON sp.id_structure = l.id_str_superv
 WHERE EXISTS (SELECT 1 FROM __OLD__.centres c WHERE c.id = l.id) OR LOWER(TRIM(l.categorie)) = 'centre';
 
 INSERT INTO __NEW__.migration_rapport (categorie, ancien_id, detail)
@@ -129,10 +129,14 @@ FROM __OLD__.locaux l JOIN tmp_centre_src t ON t.id = l.id
 WHERE NOT EXISTS (SELECT 1 FROM __OLD__.centres c WHERE c.id = l.id);
 
 INSERT INTO __NEW__.migration_rapport (categorie, ancien_id, detail)
-SELECT 'centre_province_deduite', l.id, CONCAT('centre « ', l.nom, ' » : province absente de l''ancienne base, déduite de ',
-       IF(t.source_province = 'commune', 'sa commune', 'sa structure de supervision'), ' (province ', t.province_resolue, ')')
+SELECT 'centre_province_deduite', l.id, CONCAT('centre « ', l.nom, ' » : province absente de l''ancienne base, déduite de sa commune (province ', t.province_resolue, ')')
 FROM __OLD__.locaux l JOIN tmp_centre_src t ON t.id = l.id
-WHERE t.source_province IN ('commune', 'structure');
+WHERE t.source_province = 'commune';
+
+INSERT INTO __NEW__.migration_rapport (categorie, ancien_id, detail)
+SELECT 'centre_province_deduite', l.id, CONCAT('centre « ', l.nom, ' » : province absente de l''ancienne base, déduite de sa délégation de supervision (province ', t.province_resolue, ')')
+FROM __OLD__.locaux l JOIN tmp_centre_src t ON t.id = l.id
+WHERE t.source_province = 'structure';
 
 INSERT INTO __NEW__.migration_rapport (categorie, ancien_id, detail)
 SELECT 'centre_sans_province', l.id, CONCAT('centre « ', l.nom, ' » : province inconnue (id_province ', l.id_province, ', commune ', IFNULL(l.id_commune, 0), '), non migré')
