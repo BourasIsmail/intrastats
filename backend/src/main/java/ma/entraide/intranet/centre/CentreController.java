@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import ma.entraide.intranet.security.CurrentUsers;
+import ma.entraide.intranet.statistique.EvolutionCentreService;
 import ma.entraide.intranet.territoire.Province;
 import ma.entraide.intranet.territoire.Region;
 import ma.entraide.intranet.territoire.RegionRepository;
@@ -96,8 +97,11 @@ public class CentreController {
     private final ScopeService scope;
     private final CurrentUsers current;
     private final RegionRepository regions;
+    private final EvolutionCentreService evolutionService;
 
-    public CentreController(CentreService service, ScopeService scope, CurrentUsers current, RegionRepository regions) {
+    public CentreController(CentreService service, ScopeService scope, CurrentUsers current, RegionRepository regions,
+                            EvolutionCentreService evolutionService) {
+        this.evolutionService = evolutionService;
         this.service = service;
         this.scope = scope;
         this.current = current;
@@ -131,6 +135,13 @@ public class CentreController {
     @PreAuthorize("hasAuthority('CENTRE_LIRE')")
     public CentreDetail get(@PathVariable Long id) {
         return detail(service.get(current.get(), id));
+    }
+
+    /** Courbes d'évolution du nombre de bénéficiaires du centre, une série par activité. */
+    @GetMapping("/centres/{id}/evolution")
+    @PreAuthorize("hasAuthority('CENTRE_LIRE') and hasAuthority('STATISTIQUE_LIRE')")
+    public EvolutionCentreService.Evolution evolution(@PathVariable Long id) {
+        return evolutionService.evolution(current.get(), id);
     }
 
     @PostMapping("/centres")

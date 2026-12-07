@@ -8,6 +8,7 @@ import { useAuth } from "@/lib/auth";
 import { useTerritoire } from "@/lib/hooks";
 import { useI18n } from "@/lib/i18n";
 import type { CentreSummary, Page } from "@/lib/types";
+import { CentreStatistiquesModal } from "@/components/CentreStatistiquesModal";
 import { CentreForm } from "@/components/CentreForm";
 import { Modal } from "@/components/Modal";
 import { Select } from "@/components/ui";
@@ -25,6 +26,7 @@ export default function CentresPage() {
   const [data, setData] = useState<Page<CentreSummary> | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [creation, setCreation] = useState(false);
+  const [statsCentre, setStatsCentre] = useState<CentreSummary | null>(null);
   const router = useRouter();
 
   // La recherche part 300 ms après la dernière frappe.
@@ -81,7 +83,7 @@ export default function CentresPage() {
             <thead>
               <tr>
                 <th>{t("centres.colRegion")}</th><th>{t("centres.colProvince")}</th><th>{t("centres.colNom")}</th>
-                <th>{t("centres.colType")}</th><th>{t("centres.colActivites")}</th><th>{t("centres.colActivitesActives")}</th>
+                <th>{t("centres.colType")}</th><th>{t("centres.colActivites")}</th><th>{t("centres.colActivitesActives")}</th><th>{t("centres.colStatistiques")}</th>
               </tr>
             </thead>
             <tbody>
@@ -93,9 +95,10 @@ export default function CentresPage() {
                   <td className="muted">{c.type}</td>
                   <td className="num" style={{ textAlign: "start" }}>{fmt(c.nbActivites)}</td>
                   <td className="num" style={{ textAlign: "start" }}>{fmt(c.nbActivitesActives)}</td>
+                  <td><button type="button" className="btn" aria-label={`${t("centres.voirStatistiques")} — ${c.nomFr}`} onClick={() => setStatsCentre(c)}>{t("centres.voirStatistiques")}</button></td>
                 </tr>
               ))}
-              {data && data.content.length === 0 && <tr><td colSpan={6} className="muted">{t("centres.aucun")}</td></tr>}
+              {data && data.content.length === 0 && <tr><td colSpan={7} className="muted">{t("centres.aucun")}</td></tr>}
             </tbody>
           </table>
         </div>
@@ -107,6 +110,8 @@ export default function CentresPage() {
           </div>
         </div>
       </section>
+
+      {statsCentre && <CentreStatistiquesModal centre={statsCentre} onClose={() => setStatsCentre(null)} />}
 
       {creation && (
         <Modal titre={t("centre.nouveau")} large onClose={() => setCreation(false)}>

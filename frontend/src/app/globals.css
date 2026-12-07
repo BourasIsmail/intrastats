@@ -215,3 +215,15 @@ table.resto tr.resto-groupe td { background: #84bdf5; color: #0b2a47; font-weigh
 table.resto tr.resto-total td { background: #0b84a8; color: #fff; font-weight: 700; border-bottom: 0; }
 table.resto tbody tr:not(.resto-groupe):not(.resto-total):nth-child(even) td { background: #eef5fa; }
 table.data th.num { text-align: end; }
+
+/* Courbes d'évolution d'un centre */
+.evo-legende { display: flex; flex-wrap: wrap; gap: 6px 18px; list-style: none; padding: 0; margin: 0 0 6px; color: var(--ink); font-size: 14px; }
+.evo-legende li { display: inline-flex; align-items: center; gap: 8px; }
+.evo-zone { position: relative; }
+.evo-svg { width: 100%; height: auto; display: block; touch-action: pan-y; border-radius: 8px; }
+.evo-svg:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+.evo-tick { font-size: 12px; fill: var(--muted); }
+.evo-direct { font-size: 13px; font-weight: 700; fill: var(--ink); }
+.evo-tip { position: absolute; top: 8px; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 14px rgba(16, 36, 58, 0.18); padding: 8px 12px; font-size: 13px; min-width: 150px; z-index: 2; }
+.evo-tip-ligne { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.evo-tip-ligne .num { font-weight: 700; min-width: 44px; text-align: end; }

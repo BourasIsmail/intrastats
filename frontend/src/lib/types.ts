@@ -316,3 +316,7 @@ export interface Synthese {
   femininsTotal: number;
   total: number;
 }
+
+export interface EvolutionPoint { annee: number; mois: number; masculins: number | null; feminins: number | null }
+export interface EvolutionSerie { activiteId: number; activite: string; points: EvolutionPoint[] }
+export interface Evolution { centreId: number; centre: string; series: EvolutionSerie[] }

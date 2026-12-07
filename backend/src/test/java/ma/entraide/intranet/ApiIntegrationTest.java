@@ -225,6 +225,46 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void centreEvolutionListsMonthlyBeneficiariesPerActivityAndRespectsScope() throws Exception {
+        Cookie prov = login("prov.sale", "prov2026");
+        Cookie admin = login("admin", "admin2026");
+
+        // Le centre 2 (Salé) a des chiffres dans les données d'exemple.
+        jdbc.update("UPDATE periode SET comptee_en_stats = TRUE");
+        JsonNode evo = body(mvc.perform(with(get("/api/centres/2/evolution"), prov)).andExpect(status().isOk()).andReturn());
+        assertThat(evo.get("centreId").asLong()).isEqualTo(2);
+        assertThat(evo.get("series").size()).isGreaterThan(0);
+        for (JsonNode serie : evo.get("series")) {
+            assertThat(serie.get("activite").asText()).isNotBlank();
+            int dernier = -1;
+            for (JsonNode p : serie.get("points")) {
+                int cle = p.get("annee").asInt() * 12 + p.get("mois").asInt();
+                assertThat(cle).isGreaterThan(dernier);                        // ordre chronologique, un point par mois
+                dernier = cle;
+                assertThat(p.get("masculins").asLong()).isGreaterThanOrEqualTo(0);
+            }
+        }
+
+        // Une période non comptée dans les statistiques disparaît des courbes.
+        int avant = evo.get("series").get(0).get("points").size();
+        long periode = jdbc.queryForObject("SELECT periode_id FROM statistique s JOIN centre_activite ca ON ca.id = s.centre_activite_id "
+                + "WHERE ca.centre_id = 2 AND s.masculins IS NOT NULL LIMIT 1", Long.class);
+        jdbc.update("UPDATE periode SET comptee_en_stats = FALSE WHERE id = ?", periode);
+        JsonNode apres = body(mvc.perform(with(get("/api/centres/2/evolution"), admin)).andExpect(status().isOk()).andReturn());
+        int total = 0, totalAvant = 0;
+        for (JsonNode s : evo.get("series")) totalAvant += s.get("points").size();
+        for (JsonNode s : apres.get("series")) total += s.get("points").size();
+        assertThat(total).isLessThan(totalAvant);
+        assertThat(avant).isGreaterThan(0);
+
+        // Hors périmètre : un provincial ne voit pas un centre d'une autre province ; sans connexion : 401.
+        long autre = jdbc.queryForObject("SELECT id FROM centre WHERE province_id <> " + SALE + " LIMIT 1", Long.class);
+        mvc.perform(with(get("/api/centres/" + autre + "/evolution"), prov)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/centres/2/evolution")).andExpect(status().isUnauthorized());
+        mvc.perform(with(get("/api/centres/999999/evolution"), admin)).andExpect(status().isNotFound());
+    }
+
+    @Test
     void provincialSeesOnlyOwnProvince() throws Exception {
         Cookie prov = login("prov.sale", "prov2026");
         mvc.perform(with(get("/api/statistiques?periodeId=" + OCTOBRE + "&provinceId=" + KENITRA), prov))
