@@ -121,7 +121,7 @@ export interface TableauDeBord {
 
 export interface CentreSummary {
   id: number;
-  code: string;
+  code: string | null;
   nomFr: string;
   nomAr: string | null;
   provinceId: number;
@@ -240,7 +240,7 @@ export interface CategorieActivite {
 
 export interface CentreDetail {
   id: number;
-  code: string;
+  code: string | null;
   nomFr: string;
   nomAr: string | null;
   categorie: string | null;

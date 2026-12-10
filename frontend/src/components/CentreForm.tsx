@@ -54,7 +54,7 @@ const nombre = (v: string): number | null => (v.trim() === "" ? null : Number(v)
 
 const depuis = (c: CentreDetail): Form => ({
   ...VIDE,
-  code: c.code, nomFr: c.nomFr, nomAr: v0(c.nomAr), categorie: v0(c.categorie), type: v0(c.type),
+  code: v0(c.code), nomFr: c.nomFr, nomAr: v0(c.nomAr), categorie: v0(c.categorie), type: v0(c.type),
     provinceId: String(c.provinceId), communeId: c.communeId ? String(c.communeId) : "", milieu: v0(c.milieu),
     adresse: v0(c.adresse), latitude: c.latitude === null ? "" : String(c.latitude),
     longitude: c.longitude === null ? "" : String(c.longitude), positionExacte: c.positionExacte,
@@ -112,7 +112,7 @@ export function CentreForm({ centre, onSaved, onCancel }: {
   );
 
   function charge(): Record<string, unknown> | string {
-    if (!form.code.trim() || !form.nomFr.trim()) return t("centre.erreurObligatoires");
+    if (!form.nomFr.trim()) return t("centre.erreurObligatoires");
     if (!form.provinceId) return t("centre.erreurProvince");
     const lat = nombre(form.latitude);
     const lng = nombre(form.longitude);
@@ -125,7 +125,7 @@ export function CentreForm({ centre, onSaved, onCancel }: {
     const charges = nombre(form.chargesLocatives);
     if ([loyer, charges].some((n) => n !== null && (Number.isNaN(n) || n < 0))) return t("centre.erreurMontants");
     return {
-      code: form.code.trim(), nomFr: form.nomFr.trim(), nomAr: form.nomAr.trim() || null,
+      code: form.code.trim() || null, nomFr: form.nomFr.trim(), nomAr: form.nomAr.trim() || null,
       categorie: form.categorie || null, type: form.type || null, provinceId: Number(form.provinceId),
       communeId: form.communeId ? Number(form.communeId) : null, milieu: form.milieu || null,
       adresse: form.adresse || null, latitude: lat, longitude: lng, positionExacte: form.positionExacte,
@@ -175,7 +175,7 @@ export function CentreForm({ centre, onSaved, onCancel }: {
       <section className="card form-section">
         <h2>{t("centre.identite")}</h2>
         <div className="form-grid">
-          {champ("code", t("centre.code"), form.code, (v) => set("code", v), { required: true })}
+          {champ("code", t("centre.code"), form.code, (v) => set("code", v))}
           {champ("nomfr", t("centre.nomFr"), form.nomFr, (v) => set("nomFr", v), { required: true })}
           {champ("nomar", t("centre.nomAr"), form.nomAr, (v) => set("nomAr", v), { dir: "rtl", lang: "ar" })}
           {champ("categorie", t("centre.categorie"), form.categorie, (v) => set("categorie", v))}

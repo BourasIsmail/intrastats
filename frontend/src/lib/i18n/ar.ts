@@ -139,7 +139,7 @@ export const ar: Record<CleTraduction, string> = {
   "centre.confirmerCessation": "تأكيد الإيقاف",
   "centre.enregistre": "تم حفظ المركز.",
   "centre.inconnu": "مركز غير معروف.",
-  "centre.erreurObligatoires": "الرمز والاسم بالفرنسية إلزاميان.",
+  "centre.erreurObligatoires": "الاسم بالفرنسية إلزامي.",
   "centre.erreurProvince": "اختر إقليما.",
   "centre.erreurLatitude": "خط العرض: رقم بين -90 و90.",
   "centre.erreurLongitude": "خط الطول: رقم بين -180 و180.",

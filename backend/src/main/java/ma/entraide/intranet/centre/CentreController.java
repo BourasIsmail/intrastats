@@ -54,7 +54,7 @@ public class CentreController {
                                LocalDate dateFermeture, String motifFermeture,
                                FoncierDto foncier, EquipementDto equipement, List<ActiviteDto> activites) {}
 
-    public record CentreRequest(@NotBlank @Size(max = 30) String code,
+    public record CentreRequest(@Size(max = 30) String code,
                                 @NotBlank @Size(max = 250) String nomFr,
                                 @Size(max = 250) String nomAr,
                                 String categorie, String type, Long provinceId, Long communeId, String milieu,

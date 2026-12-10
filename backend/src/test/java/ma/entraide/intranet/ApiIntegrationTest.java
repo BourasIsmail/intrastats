@@ -549,6 +549,22 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void centreCodeIsOptional() throws Exception {
+        Cookie prov = login("prov.sale", "prov2026");
+        // Sans code, ou avec un code vide : accepté, plusieurs centres sans code peuvent coexister.
+        for (String form : new String[] {
+                "{\"nomFr\":\"Sans code A\",\"provinceId\":" + SALE + "}",
+                "{\"code\":\"  \",\"nomFr\":\"Sans code B\",\"provinceId\":" + SALE + "}"}) {
+            JsonNode cree = body(mvc.perform(with(post("/api/centres"), prov).contentType(MediaType.APPLICATION_JSON).content(form))
+                    .andExpect(status().isOk()).andReturn());
+            assertThat(cree.get("code").isNull()).isTrue();
+        }
+        // Le nom reste obligatoire.
+        mvc.perform(with(post("/api/centres"), prov).contentType(MediaType.APPLICATION_JSON).content("{\"provinceId\":" + SALE + "}"))
+                .andExpect(status().isUnprocessableEntity());
+    }
+
+    @Test
     void onlyAdminManagesUsers() throws Exception {
         Cookie admin = login("admin", "admin2026");
         Cookie prov = login("prov.sale", "prov2026");

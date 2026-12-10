@@ -179,7 +179,7 @@ public class CentreService {
             throw BusinessException.invalid("Province obligatoire", List.of("provinceId : obligatoire"));
         }
         scope.assertCanWrite(user, provinceId);
-        if (centres.existsByCode(f.code())) {
+        if (code(f) != null && centres.existsByCode(code(f))) {
             throw BusinessException.conflict("Ce code de centre existe déjà");
         }
         Centre c = new Centre();
@@ -198,7 +198,7 @@ public class CentreService {
         scope.assertCanWrite(user, c.getProvinceId());
         // Un provincial ne peut pas déplacer un centre vers une autre province.
         Long provinceId = user.isAdmin() && f.provinceId() != null ? f.provinceId() : c.getProvinceId();
-        if (!c.getCode().equals(f.code()) && centres.existsByCode(f.code())) {
+        if (code(f) != null && !code(f).equals(c.getCode()) && centres.existsByCode(code(f))) {
             throw BusinessException.conflict("Ce code de centre existe déjà");
         }
         apply(c, f, provinceId);
@@ -411,8 +411,13 @@ public class CentreService {
         return centreActivites.save(ca);
     }
 
+    /** Code saisi, nettoyé ; null s'il est vide (le code est facultatif). */
+    private static String code(CentreForm f) {
+        return f.code() == null || f.code().isBlank() ? null : f.code().trim();
+    }
+
     private void apply(Centre c, CentreForm f, Long provinceId) {
-        c.setCode(f.code());
+        c.setCode(code(f));
         c.setNomFr(f.nomFr());
         c.setNomAr(f.nomAr());
         c.setCategorie(f.categorie());

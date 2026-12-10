@@ -117,7 +117,7 @@ export function CentreEditor({ id }: { id: number }) {
         <div>
           <Link href="/centres" style={{ fontSize: 13, textDecoration: "none" }}>{dir === "rtl" ? "→" : "←"} {t("action.retourCentres")}</Link>
           <h1 style={{ marginTop: 6 }}>{centre ? nom(centre.nomFr, centre.nomAr) : t("centre.defaut")}</h1>
-          {centre && <div className="sub">{centre.code}</div>}
+          {centre?.code && <div className="sub">{centre.code}</div>}
         </div>
         {centre && (peutModifier || (ferme && peutRouvrir)) && (
           <div className="actions">
@@ -148,7 +148,7 @@ export function CentreEditor({ id }: { id: number }) {
           <section className="card form-section">
             <h2>{t("centre.identite")}</h2>
             <dl className="infos">
-              <Info label={t("centre.code")}><span dir="ltr">{centre.code}</span></Info>
+              <Info label={t("centre.code")}><span dir="ltr">{centre.code ?? "—"}</span></Info>
               <Info label={t("centre.nomFr")}>{centre.nomFr}</Info>
               <Info label={t("centre.nomAr")}>{centre.nomAr && <span lang="ar" dir="rtl">{centre.nomAr}</span>}</Info>
               <Info label={t("centre.categorie")}>{centre.categorie}</Info>

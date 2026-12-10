@@ -137,7 +137,7 @@ export const fr = {
   "centre.confirmerCessation": "Confirmer la cessation",
   "centre.enregistre": "Centre enregistré.",
   "centre.inconnu": "Centre inconnu.",
-  "centre.erreurObligatoires": "Le code et le nom en français sont obligatoires.",
+  "centre.erreurObligatoires": "Le nom en français est obligatoire.",
   "centre.erreurProvince": "Choisissez une province.",
   "centre.erreurLatitude": "Latitude : nombre entre -90 et 90.",
   "centre.erreurLongitude": "Longitude : nombre entre -180 et 180.",
